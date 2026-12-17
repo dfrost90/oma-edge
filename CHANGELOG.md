@@ -5,6 +5,8 @@
 - Workspace chips follow Omarchy's per-monitor numbering: a monitor on
   workspaces 21-30 shows them as 1-10, like the bar, instead of offering 1-5
   and labeling the current workspace 21. Saved profiles are unchanged.
+- The panel no longer fails with `'id'` on Hyprland 0.57, which leaves the id
+  off special workspaces.
 - The **Here** row is now **Strip**, with an on/off switch in place of the
   **Strip** / **No strip here** buttons.
 - Strip margins follow Hyprland's `gaps_out` and `gaps_in` settings instead of

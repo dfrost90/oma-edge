@@ -103,7 +103,8 @@ def validate(data):
     return result
 
 def workspace_key(ws):
-    return str(ws['id']) if ws['id'] > 0 else (ws['name'] if ws['name'].startswith('special:') else 'name:' + ws['name'])
+    # Hyprland 0.57 omits 'id' on special workspaces.
+    return str(ws['id']) if ws.get('id', 0) > 0 else (ws['name'] if ws['name'].startswith('special:') else 'name:' + ws['name'])
 
 def active_profile(config, monitor):
     if not config['enabled']:
