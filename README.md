@@ -140,7 +140,9 @@ claimed by the active profile first.
 
 The strip remains reserved when assigned apps are closed, but its height is
 redistributed among present apps according to their height shares. Reopening a
-matching app restores its position in the order and recalculates every tile. Identification uses exact window class, preferring
+matching app restores its position in the order and recalculates every tile.
+After an assigned window closes, its slot only reclaims a window of that app
+that opens later; windows that were already open elsewhere are left alone. Identification uses exact window class, preferring
 the selected window within the current session. Terminal slots never fall back
 to an arbitrary window of the same terminal class: after closing, they reclaim
 a window only when its title exactly matches the saved title and is unique.

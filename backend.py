@@ -220,6 +220,10 @@ class Controller:
         self.managed = {}
         self.bindings = {}
         self.saved_bindings = {}
+        # Same-class windows that already existed when a slot's window closed.
+        # A slot only reclaims a window that opened afterwards.
+        self.exclusions = {}
+        self.monitor_errors = {}
         self.minimum_heights = {}
         self.minimum_widths = {}
         self.size_requests = {}
@@ -242,6 +246,7 @@ class Controller:
             if saved.get('session') == os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
                 self.managed = saved.get('managed', {})
                 self.saved_bindings = saved.get('slot_bindings', {})
+                self.exclusions = {k: set(v) for k, v in saved.get('slot_exclusions', {}).items()}
                 self.reservations = {k: tuple(v) for k, v in saved.get('reservations', {}).items()}
 
     def load(self):
@@ -270,13 +275,16 @@ class Controller:
         self.bindings = {s['id']: previous[self.slot_key(p, s)]
                          for p in config['profiles'] for s in p['slots']
                          if self.slot_key(p, s) in previous}
+        ids = {s['id'] for p in config['profiles'] for s in p['slots']}
+        self.exclusions = {k: v for k, v in self.exclusions.items() if k in ids}
         self.config = config
 
     def journal(self, reservations=None):
         data = {'session': os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'),
                 'managed': self.managed,
                 'reservations': self.reservations if reservations is None else reservations,
-                'slot_bindings': self.binding_selections()}
+                'slot_bindings': self.binding_selections(),
+                'slot_exclusions': {k: sorted(v) for k, v in self.exclusions.items()}}
         if data != self.last_journal:
             atomic_json(self.journal_path, data)
             self.last_journal = copy.deepcopy(data)
@@ -308,6 +316,10 @@ class Controller:
             title = slot.get('windowTitle', '')
             matching = [c for c in candidates if title and c.get('title') == title]
             return matching if len(matching) == 1 else []
+        if not preferred and not bound:
+            # Never take over an unrelated window that was already open.
+            excluded = self.exclusions.get(slot['id'], ())
+            candidates = [c for c in candidates if c['address'] not in excluded]
         return sorted(candidates, key=lambda c: (
             c not in preferred, c not in bound,
             workspace_key(c['workspace']) != workspace, c['address']))
@@ -374,8 +386,14 @@ class Controller:
             name = monitor['name']
             profile = active[name]
             current = self.reservations.get(name, (0, 0))
-            width = geometry(monitor, profile, current,
-                             minimum_width=self.profile_minimum_width(profile))[0] if profile else 0
+            try:
+                width = geometry(monitor, profile, current,
+                                 minimum_width=self.profile_minimum_width(profile))[0] if profile else 0
+            except ValueError as exc:
+                # Leave this monitor as it is; other monitors keep working.
+                self.monitor_errors[name] = str(exc)
+                desired[name] = current
+                continue
             desired[name] = (width, 0) if profile and profile['side'] == 'left' else (0, width)
             for p in self.config['profiles']:
                 if not (self.config['enabled'] and p['enabled'] and p['monitor'] == name):
@@ -421,6 +439,10 @@ class Controller:
     def match_slots(self, profile, used):
         matched = []
         for slot in profile['slots']:
+            bound = self.bindings.get(slot['id'])
+            if bound and bound not in self.by_address:
+                self.exclusions[slot['id']] = {c['address'] for c in self.clients
+                                              if c['class'] == slot['class']}
             candidates = [c for c in self.by_class.get(slot['class'], []) if c['address'] not in used]
             candidates = self.slot_candidates(slot, candidates, profile['workspace'])
             if not candidates:
@@ -431,6 +453,7 @@ class Controller:
             if not known and (client.get('fullscreen') or client.get('grouped')):
                 continue
             self.bindings[slot['id']] = address
+            self.exclusions.pop(slot['id'], None)
             used.add(address)
             matched.append((slot, client))
         return matched
@@ -484,6 +507,17 @@ class Controller:
         if client['at'] != [x, y]:
             self.dispatch('movewindowpixel', f'exact {x} {y},{target}')
 
+    def held_windows(self):
+        """Windows of monitors in error stay where they are until it clears."""
+        held = set()
+        for p in self.config['profiles']:
+            if p['monitor'] in self.monitor_errors:
+                for s in p['slots']:
+                    address = self.bindings.get(s['id'])
+                    if address in self.managed and address in self.by_address:
+                        held.add(address)
+        return held
+
     def release_unused(self, used):
         self.size_requests = {key: value for key, value in self.size_requests.items() if key[0] in used}
         self.minimum_heights = {key: value for key, value in self.minimum_heights.items() if key[0] in used}
@@ -498,6 +532,7 @@ class Controller:
         try:
             self.refresh()
             self.index_snapshot()
+            self.monitor_errors = {}
             now = time.monotonic()
             if self.settle_at is not None and now >= self.settle_at:
                 self.settle_at = None
@@ -506,11 +541,15 @@ class Controller:
             if not self.ensure_reservations(desired, now):
                 self.waiting = True
             else:
-                used = set()
+                used = self.held_windows()
                 for profile in profiles:
                     matched = self.match_slots(profile, used)
                     monitor, current = contexts[id(profile)]
-                    boxes = self.plan_geometry(profile, matched, monitor, current, now)
+                    try:
+                        boxes = self.plan_geometry(profile, matched, monitor, current, now)
+                    except ValueError as exc:
+                        self.monitor_errors[monitor['name']] = str(exc)
+                        continue
                     for (_, client), box in zip(matched, boxes):
                         self.apply_window(profile, client, box, monitor, active[profile['monitor']] is profile)
                 self.release_unused(used)
@@ -549,11 +588,20 @@ class Controller:
             left, right = self.reservations.get(m['name'], (0, 0))
             bars[m['name']] = {'left': left, 'right': right}
         state = {'config': self.config, 'monitors': self.monitors, 'clients': self.clients,
-                 'workspaces': self.workspaces, 'bars': bars, 'error': self.config_error or self.error, 'bindings': self.bindings}
+                 'workspaces': self.workspaces, 'bars': bars, 'error': self.config_error or self.error or self.monitor_message(),
+                 'bindings': self.bindings}
         if state != self.last_state:
             atomic_json(RUNTIME/'state.json', state)
             self.last_state = copy.deepcopy(state)
         return state
+
+    def monitor_message(self):
+        return '; '.join(f'{name}: {error}' for name, error in sorted(self.monitor_errors.items()))
+
+    def wants_title_events(self):
+        """Title changes matter only while an assigned app has no window."""
+        return self.config['enabled'] and any(
+            s['id'] not in self.bindings for p in self.config['profiles'] if p['enabled'] for s in p['slots'])
 
     def cleanup(self):
         if self.pending_save is not None:
@@ -598,6 +646,18 @@ class Controller:
             self.reconcile()
             return {'ok': not self.error, 'error': self.error, 'pending': self.waiting}
         raise ValueError('Unknown action')
+
+EVENTS = {'workspace', 'workspacev2', 'focusedmon', 'openwindow', 'closewindow',
+          'movewindow', 'movewindowv2', 'monitoradded', 'monitoraddedv2', 'monitorremoved',
+          'monitorremovedv2', 'moveworkspace', 'moveworkspacev2', 'renameworkspace',
+          'configreloaded', 'changefloatingmode', 'pin', 'fullscreen'}
+TITLE_EVENTS = {'windowtitle', 'windowtitlev2'}
+
+def relevant_events(lines, titles=False):
+    """Whether compositor event lines can change what the strip should show."""
+    wanted = EVENTS | TITLE_EVENTS if titles else EVENTS
+    return b'custom>>edge-strip-layout' in lines or any(
+        line.decode(errors='replace').split('>>', 1)[0] in wanted for line in lines)
 
 def reply(conn, response):
     with conn:
@@ -684,10 +744,7 @@ def daemon():
                     event_buffer += chunk
                     lines = event_buffer.split(b'\n')
                     event_buffer = lines.pop()
-                    names = [line.decode(errors='replace').split('>>', 1)[0] for line in lines]
-                    if any(n in ('workspace', 'workspacev2', 'focusedmon', 'openwindow', 'closewindow',
-                                 'movewindow', 'movewindowv2', 'monitoradded', 'monitorremoved',
-                                 'monitoraddedv2', 'configreloaded', 'changefloatingmode', 'pin', 'fullscreen') for n in names) or b'custom>>edge-strip-layout' in lines:
+                    if relevant_events(lines, controller.wants_title_events()):
                         event_at = time.monotonic() + .06
                         pending = min(pending, event_at) if pending is not None else event_at
             if server in readers:

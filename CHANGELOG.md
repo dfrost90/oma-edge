@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- When an assigned app closes, reclaim only a window of that app opened afterwards,
+  instead of moving another window that was already open (for example a second
+  browser window on another workspace).
+- A profile that no longer fits one monitor no longer stops updates on other
+  monitors. Its windows stay in place and the panel names the affected monitor.
+- React to workspace moves and renames between monitors, and to window title
+  changes while an assigned app is waiting to reopen.
+
 ## 0.1.12 — Restore theme colors and streamline reconciliation
 
 - Preserve the selected profile and unsaved edits when applying settings fails.
