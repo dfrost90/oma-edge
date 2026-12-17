@@ -18,40 +18,46 @@ Ui.Panel {
     property var snapshot: ({})
     property var config: ({version: 1, enabled: true, profiles: []})
     property var draft: null
+    property var savedDraft: null
     property int profileIndex: -1
+    // Edits apply live: dirty means an edit is waiting to be applied.
     property bool dirty: false
+    property bool openPending: false
     property string message: ""
     property string requestResult: ""
-    property string pendingSelection: ""
-    property string savedSelection: ""
+    property var request: null
+    property var undoStack: []
     readonly property string backend: decodeURIComponent(Qt.resolvedUrl("backend.py").toString().replace("file://", ""))
     readonly property var monitors: snapshot.monitors || []
     readonly property var windows: (snapshot.clients || []).filter(function(c) {
         return c.mapped && !c.fullscreen && !(c.grouped || []).length
     })
+    readonly property var pickableWindows: ProfileModel.availableWindows(windows, draft, snapshot.bindings)
     readonly property var profiles: groupedProfiles()
     function groupedProfiles() { return ProfileModel.groupedProfiles(config) }
+    readonly property var focusedMonitor: monitors.filter(function(m) { return m.focused })[0] || monitors[0] || null
+    readonly property string hereWorkspace: currentWorkspace(focusedMonitor)
     readonly property var workspaceOptions: {
         // Match Omarchy’s Workspaces widget: five base slots plus live slots through 10.
         var values = ["1", "2", "3", "4", "5"]
         ;(snapshot.workspaces || []).forEach(function(w) {
             if (w.id > 0 && w.id <= 10) values.push(String(w.id))
         })
-        values = values.filter(function(v, i, arr) { return v !== "*" && arr.indexOf(v) === i })
+        // Named workspaces stay selectable once a profile or the focus uses them.
+        if (hereWorkspace.startsWith("name:")) values.push(hereWorkspace)
+        if (draft) draft.workspaces.forEach(function(w) { if (w !== "*") values.push(w) })
+        values = values.filter(function(v, i, arr) { return arr.indexOf(v) === i })
         values.sort(function(a,b) { return /^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b) })
-        return [{value:"*", label:"All workspaces"}].concat(values.map(function(v) {
-            return {value:v, label:v.startsWith("name:") ? v.slice(5) : "Workspace " + v}
-        }))
+        return values.map(function(v) { return {value:v, label:v.startsWith("name:") ? v.slice(5) : v} })
+            .concat([{value:"*", label:"All"}])
     }
-    readonly property var specificWorkspaces: workspaceOptions.filter(function(o) { return o.value !== "*" })
-    function visibleWorkspaceValues() { return specificWorkspaces.map(function(o) { return o.value }) }
-    function chooseWorkspaces(values) {
-        var next = Array.from(values)
-        if (next.indexOf("*") >= 0) {
-            next = draft.workspaces.indexOf("*") < 0 ? ["*"] : next.filter(function(v) { return v !== "*" })
-        }
-        edit("workspaces", next)
-    }
+    readonly property bool draftIsAll: draft !== null && draft.workspaces.indexOf("*") >= 0
+    readonly property bool hasAllProfile: draft !== null && profiles.some(function(p) {
+        return p.monitor === draft.monitor && p.workspaces.indexOf("*") >= 0
+    })
+    // The All workspaces profile is shown because this workspace has none of its own.
+    readonly property bool canCustomizeHere: draftIsAll && focusedMonitor !== null &&
+        draft.monitor === focusedMonitor.name && ProfileModel.profileFor(profiles, focusedMonitor.name, hereWorkspace) === profileIndex
     readonly property var profileLabels: profiles.map(function(p) {
         return p.monitor + " · " + (p.workspaces.indexOf("*") >= 0 ? "All workspaces" : "Workspaces " + p.workspaces.map(function(w) { return w.replace("name:", "") }).join(", "))
     })
@@ -59,29 +65,54 @@ Ui.Panel {
     function selectProfile(i) {
         profileIndex = i
         draft = i >= 0 && i < profiles.length ? clone(profiles[i]) : null
+        savedDraft = draft ? clone(draft) : null
         dirty = false
         message = ""
-    }
-    function edit(key, value) {
-        if (!draft) return
-        var next = clone(draft)
-        next[key] = value
-        draft = next
-        dirty = true
     }
     function currentWorkspace(m) {
         if (!m || !m.activeWorkspace) return "1"
         return m.activeWorkspace.id > 0 ? String(m.activeWorkspace.id) : "name:" + m.activeWorkspace.name
     }
-    function newProfile() {
-        var m = monitors.filter(function(m) { return m.focused })[0] || monitors[0]
-        if (!m) { message = "No connected monitor"; return }
-        var ws = currentWorkspace(m)
-        var existing = profiles.findIndex(function(p) { return p.monitor === m.name && p.workspaces.indexOf(ws) >= 0 })
-        if (existing >= 0) { selectProfile(existing); return }
+    // Show the profile in effect here, or a blank one ready to fill in.
+    function openCurrent() {
+        var m = focusedMonitor
+        if (!m) { selectProfile(-1); message = "No connected monitor"; return }
+        var i = ProfileModel.profileFor(profiles, m.name, hereWorkspace)
+        if (i >= 0) { selectProfile(i); return }
+        selectProfile(-1)
+        draft = ProfileModel.blankProfile(m.name, hereWorkspace)
+        savedDraft = clone(draft)
+    }
+    function customizeHere() {
+        if (!canCustomizeHere) return
         profileIndex = -1
-        draft = {monitor: m.name, workspace: ws, workspaces: [ws], sourceIndices: [], enabled: true, side: "right", width: 20, slots: []}
+        savedDraft = ProfileModel.blankProfile(draft.monitor, hereWorkspace)
+        draft = ProfileModel.overrideOf(draft, hereWorkspace)
         dirty = true
+        apply()
+    }
+    // The configuration edits are validated against: the one being applied, if any.
+    function baseConfig() { return request && request.config ? request.config : config }
+    function change(next) {
+        try {
+            ProfileModel.saveProfile(baseConfig(), next, false)
+        } catch (e) { message = e.message; return }
+        message = ""
+        draft = next
+        dirty = true
+        applyTimer.restart()
+    }
+    function edit(key, value) {
+        if (!draft) return
+        var next = clone(draft)
+        next[key] = value
+        change(next)
+    }
+    function chooseWorkspace(value) {
+        if (!draft) return
+        try {
+            edit("workspaces", ProfileModel.toggleWorkspace(draft.workspaces, value))
+        } catch (e) { message = e.message }
     }
     function windowKey(c) {
         return JSON.stringify([String(c.stableId || ""), c.address, c.pid])
@@ -119,35 +150,96 @@ Ui.Panel {
         rpc.command = ["python3", backend, "request-stdin"]
         rpc.running = true
     }
-    function save(remove) {
-        if (!draft || rpc.running) return
+    // Every applied change records the configuration it replaced.
+    function submit(config, kind, extra) {
+        undoStack = ProfileModel.pushUndo(undoStack, {config: root.config, selection: ProfileModel.profileKey(savedDraft)})
+        request = Object.assign({kind: kind, config: config}, extra || {})
+        send({action: "save", config: config})
+    }
+    function apply() {
+        if (!draft || !dirty) return
+        if (rpc.running) return  // Applied again when the running request finishes.
+        var result
         try {
-            var result = ProfileModel.saveProfile(config, draft, remove)
-            pendingSelection = result.selection
-            send({action: "save", config: result.config})
-        } catch (e) { message = e.message }
+            result = ProfileModel.saveProfile(config, draft, false)
+        } catch (e) { message = e.message; return }
+        draft = result.draft
+        dirty = false
+        submit(result.config, "apply", {selection: result.selection, draft: clone(result.draft)})
+    }
+    function removeProfile() {
+        if (!draft || rpc.running) return
+        applyTimer.stop()
+        if (profileIndex < 0 && !draft.group) { dirty = false; openCurrent(); return }
+        var result = ProfileModel.saveProfile(config, draft, true)
+        dirty = false
+        submit(result.config, "remove")
+    }
+    function setEnabled(enabled) {
+        if (rpc.running || dirty) return
+        var next = clone(config); next.enabled = enabled
+        submit(next, "enable")
+    }
+    function undo() {
+        if (rpc.running || dirty || !undoStack.length) return
+        var stack = undoStack.slice()
+        var entry = stack.pop()
+        undoStack = stack
+        request = {kind: "undo", config: entry.config, selection: entry.selection}
+        send({action: "save", config: entry.config})
+    }
+    function reselect(selection) {
+        var i = profiles.findIndex(function(p) { return ProfileModel.profileKey(p) === selection })
+        if (i >= 0) selectProfile(i)
+        else openCurrent()
     }
     function finishRequest(result) {
+        var done = request
+        request = null
+        if (!done) return
         if (result.ok) {
-            savedSelection = pendingSelection
-            dirty = false
-            message = "Saved"
+            config = clone(done.config)
+            if (done.kind === "apply") {
+                profileIndex = profiles.findIndex(function(p) { return ProfileModel.profileKey(p) === done.selection })
+                savedDraft = done.draft
+                if (!dirty) draft = clone(done.draft)
+            } else if (done.kind !== "enable") reselect(done.selection || "")
+            message = done.kind === "remove" ? "Profile removed" : done.kind === "undo" ? "Undone" : ""
             state.reload()
-        } else message = result.error || "Could not apply configuration"
-        pendingSelection = ""
+        } else {
+            message = result.error || "Could not apply changes"
+            if (done.kind !== "undo") undoStack = undoStack.slice(0, -1)
+            // The service restored the previous settings; show them again.
+            if (done.kind === "apply") {
+                applyTimer.stop()
+                dirty = false
+                draft = savedDraft ? clone(savedDraft) : null
+            }
+        }
+        if (dirty) apply()
     }
     function readState() {
         try {
             snapshot = JSON.parse(state.text())
-            if (!dirty && !rpc.running) {
-                var selection = savedSelection || ProfileModel.profileKey(profiles[profileIndex])
-                savedSelection = ""
-                config = clone(snapshot.config)
-                profileIndex = profiles.findIndex(function(p) { return ProfileModel.profileKey(p) === selection })
-                if (profileIndex < 0 || profileIndex >= profiles.length) profileIndex = profiles.length ? 0 : -1
-                draft = profileIndex >= 0 ? clone(profiles[profileIndex]) : null
-            }
-        } catch(e) { message = "Waiting for Oma Edge service…" }
+        } catch(e) { message = "Waiting for Oma Edge service…"; return }
+        if (dirty || rpc.running || applyTimer.running) return
+        if (JSON.stringify(snapshot.config) !== JSON.stringify(config)) {
+            undoStack = []  // Changed outside the panel; old undo steps no longer apply.
+            config = clone(snapshot.config)
+        }
+        if (openPending) {
+            openPending = false
+            openCurrent()
+        } else if (profileIndex >= 0 || (draft && draft.group)) {
+            var shown = message
+            reselect(ProfileModel.profileKey(savedDraft || draft))
+            message = shown
+        } else if (!draft) openCurrent()
+    }
+    Timer {
+        id: applyTimer
+        interval: 350
+        onTriggered: root.apply()
     }
     FileView {
         id: state
@@ -166,12 +258,19 @@ Ui.Panel {
         }
         stdout: StdioCollector { onStreamFinished: root.requestResult = text }
         onExited: {
+            var result
             try {
-                root.finishRequest(JSON.parse(root.requestResult))
-            } catch(e) { root.pendingSelection = ""; root.message = "Service unavailable. Check installation or restart the shell." }
+                result = JSON.parse(root.requestResult)
+            } catch(e) { result = {ok: false, error: "Service unavailable. Check installation or restart the shell."} }
+            root.finishRequest(result)
         }
     }
-    onOpenedChanged: if (opened) state.reload()
+    onOpenedChanged: if (opened) {
+        // Show the current workspace right away, then again once fresh state arrives.
+        openPending = true
+        if (!dirty && !rpc.running && snapshot.config) openCurrent()
+        state.reload()
+    }
     Ui.BarIconButton {
         id: button
         anchors.fill: parent
@@ -183,7 +282,7 @@ Ui.Panel {
         active: root.opened
         onPressed: root.toggle()
     }
-    // A full work area beside a narrow two-app strip, readable at bar size.
+    // A work-area frame with two solid app tiles docked on its right edge.
     component EdgeIcon: Item {
         property color ink: Commons.Color.foreground
         Rectangle {
@@ -194,19 +293,17 @@ Ui.Panel {
             border.color: parent.ink
             border.width: Math.max(1, parent.width * 0.075)
         }
-        Rectangle {
-            x: parent.width * 0.62
-            y: parent.height * 0.1
-            width: Math.max(1, parent.width * 0.075)
-            height: parent.height * 0.8
-            color: parent.ink
-        }
-        Rectangle {
-            x: parent.width * 0.64
-            y: parent.height * 0.46
-            width: parent.width * 0.26
-            height: Math.max(1, parent.height * 0.075)
-            color: parent.ink
+        Repeater {
+            model: [0.21, 0.54]
+            Rectangle {
+                required property real modelData
+                x: parent.width * 0.6
+                y: parent.height * modelData
+                width: parent.width * 0.21
+                height: parent.height * 0.25
+                radius: Math.max(1, parent.width * 0.04)
+                color: parent.ink
+            }
         }
     }
     component Caption: Text {
@@ -271,7 +368,6 @@ Ui.Panel {
                         Layout.fillWidth: true
                         title: "Oma Edge"
                         meta: root.config.enabled ? "Apps beside your layout" : "Paused"
-                        detail: root.dirty ? "Unsaved" : ""
                         iconComponent: Component {
                             EdgeIcon { implicitWidth: Style.font.display; implicitHeight: Style.font.display }
                         }
@@ -285,31 +381,28 @@ Ui.Panel {
                                 Accessible.name: "Enable Oma Edge"
                                 Keys.onSpacePressed: toggled()
                                 Keys.onReturnPressed: toggled()
-                                onToggled: {
-                                    var next = root.clone(root.config); next.enabled = !checked
-                                    root.send({action: "save", config: next})
-                                }
+                                onToggled: root.setEnabled(!checked)
                             }
                         }
                     }
                     Ui.PanelSeparator { Layout.fillWidth: true }
-                    Ui.PanelSectionHeader { text: "PROFILE" }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Style.spacing.controlGap
+                        Ui.PanelSectionHeader { text: "PROFILE"; Layout.fillWidth: true }
                         Ui.Dropdown {
-                            Layout.fillWidth: true
+                            visible: root.profiles.length > 0
+                            Layout.preferredWidth: Style.space(220)
                             showLabel: false
-                            value: root.profileIndex >= 0 ? String(root.profileIndex) : (root.draft ? "New profile" : "No profiles")
-                            options: root.profileLabels.map(function(label, i) { return {value: String(i), label: label} })
-                            enabled: root.profiles.length > 0 && !root.dirty && !rpc.running
-                            onChanged: function(value) { root.selectProfile(Number(value)) }
+                            value: root.profileIndex >= 0 ? String(root.profileIndex) : "here"
+                            options: (root.profileIndex >= 0 ? [] : [{value: "here", label: "This workspace (new)"}])
+                                .concat(root.profileLabels.map(function(label, i) { return {value: String(i), label: label} }))
+                            enabled: !rpc.running && !root.dirty
+                            onChanged: function(value) { if (value !== "here") root.selectProfile(Number(value)) }
                         }
-                        Action { text: "New"; iconText: "+"; tooltipText: "Profile for the current workspace"; enabled: !root.dirty && !rpc.running; onClicked: root.newProfile() }
                     }
                     ColumnLayout {
                         visible: root.draft !== null
-                        enabled: !rpc.running
                         Layout.fillWidth: true
                         spacing: Style.space(10)
                         ColumnLayout {
@@ -334,193 +427,191 @@ Ui.Panel {
                             }
                         }
                         ColumnLayout {
-                            visible: root.specificWorkspaces.length > 1
                             Layout.fillWidth: true
                             spacing: Style.spacing.controlGap
                             Caption { text: "Workspaces"; font.pixelSize: Style.font.bodySmall; opacity: 0.65 }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: Style.space(5)
+                                Repeater {
+                                    model: root.workspaceOptions
+                                    delegate: Action {
+                                        id: workspaceChoice
+                                        required property var modelData
+                                        text: modelData.label
+                                        tooltipText: modelData.value === "*" ? "All workspaces, including future ones" : "Workspace " + modelData.label
+                                        horizontalPadding: Style.space(9)
+                                        implicitWidth: Math.max(Style.space(31), implicitContentWidth)
+                                        readonly property real implicitContentWidth: labelMetrics.width + horizontalPadding * 2 + Style.space(4)
+                                        TextMetrics { id: labelMetrics; font.family: Style.font.family; font.pixelSize: Style.font.body; text: workspaceChoice.text }
+                                        selected: root.draft !== null && root.draft.workspaces.indexOf(modelData.value) >= 0
+                                        onClicked: root.chooseWorkspace(modelData.value)
+                                    }
+                                }
+                            }
+                        }
+                        RowLayout {
+                            visible: root.canCustomizeHere
+                            Layout.fillWidth: true
+                            spacing: Style.spacing.controlGap
+                            Caption {
+                                Layout.fillWidth: true
+                                text: "Workspace " + root.hereWorkspace.replace("name:", "") + " uses this profile."
+                                font.pixelSize: Style.font.caption
+                                opacity: 0.7
+                            }
+                            Action {
+                                text: "Customize " + root.hereWorkspace.replace("name:", "")
+                                tooltipText: "Give this workspace its own strip, or none"
+                                enabled: !rpc.running
+                                onClicked: root.customizeHere()
+                            }
+                        }
+                        RowLayout {
+                            // Only meaningful as an override of an All workspaces profile.
+                            visible: !root.draftIsAll && (root.hasAllProfile || (root.draft !== null && !root.draft.enabled))
+                            Layout.fillWidth: true
+                            spacing: Style.space(5)
+                            Caption { text: "Here"; font.pixelSize: Style.font.bodySmall; opacity: 0.65; Layout.fillWidth: true }
+                            Action { text: "Strip"; selected: root.draft !== null && root.draft.enabled; onClicked: if (!selected) root.edit("enabled", true) }
+                            Action { text: "No strip here"; selected: root.draft !== null && !root.draft.enabled; onClicked: if (!selected) root.edit("enabled", false) }
+                        }
+                        ColumnLayout {
+                            visible: root.draft !== null && root.draft.enabled
+                            Layout.fillWidth: true
+                            spacing: Style.space(10)
+                            Ui.PanelSeparator { Layout.fillWidth: true }
+                            Ui.PanelSectionHeader { text: "LAYOUT" }
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Style.space(10)
-                                Flow {
-                                    Layout.fillWidth: true
+                                RowLayout {
                                     spacing: Style.space(5)
-                                    Repeater {
-                                        model: root.specificWorkspaces
-                                        delegate: Action {
-                                        id: workspaceChoice
-                                            required property var modelData
-                                            text: modelData.value === "*" ? "All" : modelData.value.replace("name:", "")
-                                            tooltipText: modelData.label
-                                            horizontalPadding: Style.space(9)
-                                            implicitWidth: Math.max(Style.space(31), implicitContentWidth)
-                                            readonly property real implicitContentWidth: labelMetrics.width + horizontalPadding * 2 + Style.space(4)
-                                            TextMetrics { id: labelMetrics; font.family: Style.font.family; font.pixelSize: Style.font.body; text: workspaceChoice.text }
-                                            selected: root.draft !== null && (root.draft.workspaces.indexOf("*") >= 0 || root.draft.workspaces.indexOf(modelData.value) >= 0)
-                                            onClicked: {
-                                                var values = root.draft.workspaces.indexOf("*") >= 0 ? root.visibleWorkspaceValues() : root.draft.workspaces.slice()
-                                                var i = values.indexOf(modelData.value)
-                                                if (i >= 0) values.splice(i, 1)
-                                                else values.push(modelData.value)
-                                                root.chooseWorkspaces(values)
-                                            }
+                                    Action { text: "Left"; selected: root.draft !== null && root.draft.side === "left"; onClicked: if (!selected) root.edit("side", "left") }
+                                    Action { text: "Right"; selected: root.draft !== null && root.draft.side === "right"; onClicked: if (!selected) root.edit("side", "right") }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Caption { text: "Strip width · " + (root.draft ? root.draft.width : 20) + "%"; font.pixelSize: Style.font.bodySmall }
+                                    Ui.CursorSurface {
+                                        Layout.fillWidth: true
+                                        implicitHeight: widthSlider.implicitHeight + Style.space(12)
+                                        activeFocusOnTab: true
+                                        hasCursor: activeFocus
+                                        Keys.onLeftPressed: root.edit("width", Math.max(10, root.draft.width - 1))
+                                        Keys.onRightPressed: root.edit("width", Math.min(45, root.draft.width + 1))
+                                        Ui.PanelSlider {
+                                            id: widthSlider
+                                            anchors.fill: parent
+                                            anchors.margins: Style.space(6)
+                                            bar: root.bar
+                                            minimum: 10; maximum: 45; step: 1; integer: true
+                                            value: root.draft ? root.draft.width : 20
+                                            onMoved: function(value) { root.edit("width", Math.round(value)) }
                                         }
                                     }
                                 }
-                                RowLayout {
-                                    spacing: Style.space(4)
-                                    Caption { text: "All"; font.pixelSize: Style.font.bodySmall }
-                                    Ui.ToggleSwitch {
-                                        checked: root.draft !== null && root.draft.workspaces.indexOf("*") >= 0
-                                        activeFocusOnTab: true
-                                        hasCursor: activeFocus
-                                        Accessible.name: "All workspaces"
-                                        Keys.onSpacePressed: toggled()
-                                        Keys.onReturnPressed: toggled()
-                                        onToggled: root.edit("workspaces", checked
-                                            ? root.visibleWorkspaceValues()
-                                            : ["*"])
+                            }
+                            Ui.BorderSurface {
+                                id: preview
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Style.space(84)
+                                color: "transparent"
+                                borderSpec: Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
+                                radius: Style.cornerRadius
+                                readonly property real stripWidth: (width - Style.space(12)) * (root.draft ? root.draft.width / 100 : 0.2)
+                                readonly property bool onLeft: root.draft && root.draft.side === "left"
+                                // Click either half of the preview to move the strip there.
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: function(mouse) {
+                                        var side = mouse.x < preview.width / 2 ? "left" : "right"
+                                        if (root.draft && root.draft.side !== side) root.edit("side", side)
+                                    }
+                                }
+                                Rectangle {
+                                    x: Style.space(6)
+                                    y: Style.space(6)
+                                    width: preview.width - Style.space(12)
+                                    height: Style.space(5)
+                                    color: Commons.Color.foreground; opacity: 0.5
+                                }
+                                Caption {
+                                    x: Style.space(6) + (preview.onLeft ? preview.stripWidth : 0)
+                                    y: Style.space(18)
+                                    width: preview.width - preview.stripWidth - Style.space(12)
+                                    height: preview.height - Style.space(24)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: "Layout · " + (100 - (root.draft ? root.draft.width : 20)) + "%"
+                                    font.pixelSize: Style.font.caption
+                                    opacity: 0.65
+                                }
+                                Column {
+                                    x: preview.onLeft ? Style.space(6) : preview.width - preview.stripWidth - Style.space(6)
+                                    y: Style.space(18)
+                                    width: preview.stripWidth
+                                    spacing: Style.space(3)
+                                    readonly property var slots: root.draft && root.draft.slots.length ? root.draft.slots : [{label:"Apps", weight:1}]
+                                    readonly property real total: slots.reduce(function(sum, s) { return sum + s.weight }, 0)
+                                    Repeater {
+                                        model: parent.slots
+                                        Rectangle {
+                                            required property var modelData
+                                            width: parent.width
+                                            height: (preview.height - Style.space(24) - (parent.slots.length - 1) * parent.spacing) * modelData.weight / parent.total
+                                            color: Style.selectedFillFor(Commons.Color.foreground, Commons.Color.accent)
+                                            radius: Style.cornerRadius
+                                            Caption { anchors.fill: parent; anchors.margins: Style.space(3); text: modelData.class || modelData.label; font.pixelSize: Style.font.caption; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                        }
                                     }
                                 }
                             }
-                        }
-                        Ui.Toggle {
-                            Layout.fillWidth: true
-                            label: "Use strip in this profile"
-                            description: "Overrides the all-workspaces profile, even when off."
-                            checked: root.draft ? root.draft.enabled : false
-                            onClicked: root.edit("enabled", !checked)
-                        }
-                        Ui.PanelSeparator { Layout.fillWidth: true }
-                        Ui.PanelSectionHeader { text: "LAYOUT" }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Style.space(10)
-                            Ui.Dropdown {
-                                Layout.preferredWidth: Style.space(120)
-                                label: "Edge"
-                                value: root.draft ? root.draft.side : "right"
-                                options: [{value:"left", label:"Left"}, {value:"right", label:"Right"}]
-                                onChanged: function(value) { root.edit("side", value) }
-                            }
-                            ColumnLayout {
+                            Ui.PanelSeparator { Layout.fillWidth: true }
+                            RowLayout {
                                 Layout.fillWidth: true
-                                Caption { text: "Strip width · " + (root.draft ? root.draft.width : 20) + "%"; font.pixelSize: Style.font.bodySmall }
-                                Ui.CursorSurface {
+                                Ui.PanelSectionHeader { text: "APPS · TOP TO BOTTOM"; Layout.fillWidth: true }
+                                Caption { text: "Height share"; font.pixelSize: Style.font.caption; opacity: 0.6 }
+                            }
+                            Repeater {
+                                model: root.draft ? root.draft.slots : []
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    required property int index
                                     Layout.fillWidth: true
-                                    implicitHeight: widthSlider.implicitHeight + Style.space(12)
-                                    activeFocusOnTab: true
-                                    hasCursor: activeFocus
-                                    Keys.onLeftPressed: root.edit("width", Math.max(10, root.draft.width - 1))
-                                    Keys.onRightPressed: root.edit("width", Math.min(45, root.draft.width + 1))
-                                    Ui.PanelSlider {
-                                        id: widthSlider
-                                        anchors.fill: parent
-                                        anchors.margins: Style.space(6)
-                                        bar: root.bar
-                                        minimum: 10; maximum: 45; step: 1; integer: true
-                                        value: root.draft ? root.draft.width : 20
-                                        onMoved: function(value) { root.edit("width", Math.round(value)) }
+                                    spacing: Style.spacing.controlGap
+                                    Caption { text: ProfileModel.slotLabel(modelData); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                                    Ui.Dropdown {
+                                        showLabel: false
+                                        Layout.preferredWidth: Style.space(70)
+                                        value: String(modelData.weight)
+                                        options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+                                        onChanged: function(value) { root.setWeight(index, Number(value)) }
                                     }
+                                    IconAction { iconText: "↑"; tooltipText: "Move up"; enabled: index > 0; onClicked: root.slotAction(index, "up") }
+                                    IconAction { iconText: "↓"; tooltipText: "Move down"; enabled: index < root.draft.slots.length - 1; onClicked: root.slotAction(index, "down") }
+                                    IconAction { iconText: "×"; tooltipText: "Remove app"; onClicked: root.slotAction(index, "remove") }
                                 }
                             }
-                        }
-                        Ui.BorderSurface {
-                            id: preview
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Style.space(100)
-                            color: "transparent"
-                            borderSpec: Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
-                            radius: Style.cornerRadius
-                            readonly property real stripWidth: (width - Style.space(12)) * (root.draft ? root.draft.width / 100 : 0.2)
-                            readonly property bool onLeft: root.draft && root.draft.side === "left"
-                            Rectangle {
-                                x: Style.space(6)
-                                y: Style.space(6)
-                                width: preview.width - Style.space(12)
-                                height: Style.space(5)
-                                color: Commons.Color.foreground; opacity: 0.5
-                            }
-                            Caption {
-                                x: Style.space(6) + (preview.onLeft ? preview.stripWidth : 0)
-                                y: Style.space(18)
-                                width: preview.width - preview.stripWidth - Style.space(12)
-                                height: preview.height - Style.space(24)
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                text: "Layout · " + (100 - (root.draft ? root.draft.width : 20)) + "%"
-                                font.pixelSize: Style.font.caption
-                                opacity: 0.65
-                            }
-                            Column {
-                                x: preview.onLeft ? Style.space(6) : preview.width - preview.stripWidth - Style.space(6)
-                                y: Style.space(18)
-                                width: preview.stripWidth
-                                spacing: Style.space(3)
-                                readonly property var slots: root.draft && root.draft.slots.length ? root.draft.slots : [{label:"Apps", weight:1}]
-                                readonly property real total: slots.reduce(function(sum, s) { return sum + s.weight }, 0)
-                                Repeater {
-                                    model: parent.slots
-                                    Rectangle {
-                                        required property var modelData
-                                        width: parent.width
-                                        height: (preview.height - Style.space(24) - (parent.slots.length - 1) * parent.spacing) * modelData.weight / parent.total
-                                        color: Style.selectedFillFor(Commons.Color.foreground, Commons.Color.accent)
-                                        radius: Style.cornerRadius
-                                        Caption { anchors.fill: parent; anchors.margins: Style.space(3); text: modelData.label; font.pixelSize: Style.font.caption; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                                    }
-                                }
-                            }
-                        }
-                        Ui.PanelSeparator { Layout.fillWidth: true }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Ui.PanelSectionHeader { text: "APPS · TOP TO BOTTOM"; Layout.fillWidth: true }
-                            Caption { text: "Height share"; font.pixelSize: Style.font.caption; opacity: 0.6 }
-                        }
-                        Repeater {
-                            model: root.draft ? root.draft.slots : []
-                            delegate: RowLayout {
-                                required property var modelData
-                                required property int index
+                            WindowPicker {
+                                id: windowPicker
                                 Layout.fillWidth: true
-                                spacing: Style.spacing.controlGap
-                                Caption { text: modelData.label; Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-                                Ui.Dropdown {
-                                    showLabel: false
-                                    Layout.preferredWidth: Style.space(70)
-                                    value: String(modelData.weight)
-                                    options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-                                    onChanged: function(value) { root.setWeight(index, Number(value)) }
+                                showLabel: false
+                                triggerLabel: "+ Add an open window"
+                                placeholderText: "Search apps and window titles…"
+                                emptyText: "No other open windows"
+                                options: root.pickableWindows.map(function(c) { return {value:root.windowKey(c), label:c.title || c.class, description:c.class} })
+                                enabled: root.draft !== null && root.draft.slots.length < 6
+                                onChanged: function(selectedWindow) {
+                                    root.addWindow(selectedWindow)
+                                    // This is an add action, not a persistent selection.
+                                    // A closed window otherwise exposes its raw key.
+                                    windowPicker.value = ""
                                 }
-                                IconAction { iconText: "↑"; tooltipText: "Move up"; enabled: index > 0; onClicked: root.slotAction(index, "up") }
-                                IconAction { iconText: "↓"; tooltipText: "Move down"; enabled: index < root.draft.slots.length - 1; onClicked: root.slotAction(index, "down") }
-                                IconAction { iconText: "×"; tooltipText: "Remove app"; onClicked: root.slotAction(index, "remove") }
                             }
-                        }
-                        WindowPicker {
-                            id: windowPicker
-                            Layout.fillWidth: true
-                            showLabel: false
-                            triggerLabel: "+ Add an open window"
-                            placeholderText: "Search apps and window titles…"
-                            emptyText: "No matching open windows"
-                            options: root.windows.map(function(c) { return {value:root.windowKey(c), label:c.title || c.class, description:c.class} })
-                            enabled: root.draft !== null && root.draft.slots.length < 6
-                            onChanged: function(selectedWindow) {
-                                root.addWindow(selectedWindow)
-                                // This is an add action, not a persistent selection.
-                                // A closed window otherwise exposes its raw key.
-                                windowPicker.value = ""
-                            }
-                        }
-                        Caption {
-                            Layout.fillWidth: true
-                            text: "Apps move here when applied. Height shares set their relative sizes."
-                            font.pixelSize: Style.font.caption
-                            opacity: 0.6
                         }
                     }
-                    Caption { Layout.fillWidth: true; visible: !root.draft; text: "Create a profile for this workspace to assign your first app."; opacity: 0.7 }
                 }
             }
             ColumnLayout {
@@ -528,14 +619,16 @@ Ui.Panel {
                 Layout.fillWidth: true
                 spacing: Style.space(10)
                 Ui.PanelSeparator { Layout.fillWidth: true }
-                Caption { Layout.fillWidth: true; text: root.message || root.snapshot.error || ""; visible: text !== ""; font.pixelSize: Style.font.caption }
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: root.draft !== null
-                    IconAction { iconText: "󰆴"; tooltipText: "Remove profile"; enabled: !rpc.running; onClicked: root.save(true) }
-                    Caption { text: root.dirty ? "Unsaved changes" : "Up to date"; opacity: 0.6; font.pixelSize: Style.font.caption; Layout.fillWidth: true }
-                    Action { text: "Discard"; enabled: root.dirty && !rpc.running; onClicked: root.selectProfile(root.profileIndex) }
-                    Action { text: rpc.running ? "Applying…" : "Apply"; selected: root.dirty; enabled: root.dirty && !rpc.running && root.draft !== null && root.draft.workspaces.length > 0; onClicked: root.save(false) }
+                    IconAction { iconText: "󰆴"; tooltipText: "Remove profile"; visible: root.profileIndex >= 0; enabled: !rpc.running && !root.dirty; onClicked: root.removeProfile() }
+                    Caption {
+                        Layout.fillWidth: true
+                        text: root.dirty || rpc.running ? "Applying…" : (root.message || root.snapshot.error || "Changes apply as you edit")
+                        opacity: root.message || root.snapshot.error ? 1 : 0.6
+                        font.pixelSize: Style.font.caption
+                    }
+                    Action { text: "Undo"; enabled: root.undoStack.length > 0 && !root.dirty && !rpc.running; onClicked: root.undo() }
                 }
             }
         }

@@ -99,37 +99,50 @@ Click the Oma Edge icon in the bar, or run:
 omarchy-shell edge-strip open
 ```
 
-1. Choose **New** to configure the current monitor/workspace. If that
-   profile exists, it opens for editing.
-2. Choose a connected monitor using its highlighted button, then toggle the numbered buttons under **Workspaces**.
-   Selected buttons are highlighted. The row matches Omarchy’s bar: 1–5,
-   plus currently existing workspaces up to 10. The **All workspaces** toggle
-   highlights every square and includes future workspaces. Turning it off
-   keeps the visible workspaces selected; clicking a square while All is on
-   switches to specific selection and deselects that workspace.
-   Selected workspaces share one editable profile; conflicts with another
-   profile must be resolved before applying.
-3. Choose a side and width. Pick open windows with **Add an open window**, reorder with the
-   arrows, and set height weights. A 1:2 pair gives the second app twice the
-   height of the first.
-4. Click **Apply**. The horizontal bar always spans the full screen.
+The panel opens on the profile in effect for the focused workspace. If there is
+none, it shows a blank one for that workspace; it is saved as soon as you change
+something. Use the profile menu to edit another profile.
 
-Changes stay in the panel until Apply, except for the global enable switch,
-which applies immediately. Discard restores the selected saved profile.
+1. Choose a connected monitor (shown when you have more than one), and the
+   workspaces this profile covers. The row matches Omarchy’s bar: 1–5, plus
+   existing workspaces up to 10. **All** covers every workspace, including future
+   ones; clicking a number while All is selected switches to just that workspace.
+   Selected workspaces share one profile. A workspace that already has a profile
+   on that monitor can't be added until you remove it there.
+2. Choose **Left** or **Right** (or click that side of the preview) and a width.
+3. Pick open windows with **Add an open window**. Windows that are already in a
+   strip aren't listed. Reorder with the arrows and set height shares: a 1:2 pair
+   gives the second app twice the height of the first.
 
-The header switch enables/disables Oma Edge. Monitor buttons hide with one
-connected monitor; the workspace row hides when only one workspace choice exists.
-Escape or clicking outside closes the panel.
+Every change applies as you make it. **Undo** steps back through the changes
+made in the panel, including removing a profile and the global switch. If the
+service can't apply a change, the panel says why and shows the previous settings
+again. The horizontal bar always spans the full screen.
+
+When the focused workspace uses an **All workspaces** profile, **Customize**
+gives that workspace its own profile, starting as a copy. On such a workspace
+profile, **No strip here** gives it the full desktop.
+
+The header switch enables/disables Oma Edge. Escape or clicking outside closes
+the panel.
 
 The panel uses Omarchy’s shared UI controls and theme sizing. Tab/Shift+Tab
 move between controls; arrow keys adjust the focused width slider. The app
 picker supports searching window titles and classes. Escape closes a picker
-first, or the panel when no picker is open. Apply/Discard stay visible when
-the form scrolls, and the preview reflects width, side, top bar, and app shares.
+first, or the panel when no picker is open.
 
-A workspace-specific profile takes precedence over **All workspaces**. Turn
-**Use strip in this profile** off to give that workspace the full desktop,
-even when an all-workspaces profile exists.
+### Send the focused window to the strip
+
+```bash
+python3 "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.dfrost90.edge-strip/backend.py" toggle-active
+```
+
+This adds the focused window to the strip of the current workspace's profile
+(creating a right-side 20% profile if there is none), or removes it if it is
+already in a strip. Bind it to a key with an exec binding in your Hyprland
+configuration.
+
+A workspace-specific profile takes precedence over **All workspaces**.
 
 Windows assigned to a specific workspace stay there and are not pinned across
 workspaces. Windows in an all-workspaces profile are pinned while that profile
@@ -140,7 +153,9 @@ claimed by the active profile first.
 
 The strip remains reserved when assigned apps are closed, but its height is
 redistributed among present apps according to their height shares. Reopening a
-matching app restores its position in the order and recalculates every tile. Identification uses exact window class, preferring
+matching app restores its position in the order and recalculates every tile.
+After an assigned window closes, its slot only reclaims a window of that app
+that opens later; windows that were already open elsewhere are left alone. Identification uses exact window class, preferring
 the selected window within the current session. Terminal slots never fall back
 to an arbitrary window of the same terminal class: after closing, they reclaim
 a window only when its title exactly matches the saved title and is unique.

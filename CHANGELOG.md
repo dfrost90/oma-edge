@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- When an assigned app closes, reclaim only a window of that app opened afterwards,
+  instead of moving another window that was already open (for example a second
+  browser window on another workspace).
+- A profile that no longer fits one monitor no longer stops updates on other
+  monitors. Its windows stay in place and the panel names the affected monitor.
+- React to workspace moves and renames between monitors, and to window title
+  changes while an assigned app is waiting to reopen.
+- Simpler panel: it opens on the current workspace's profile (no **New** button),
+  changes apply live with **Undo** instead of Apply/Discard, **All** is a chip in
+  the workspace row, **Customize** creates a workspace override from an All
+  workspaces profile, and **No strip here** replaces "Use strip in this profile".
+- Left/Right buttons (or click the preview) replace the edge dropdown.
+- The window picker hides windows that are already in a strip; app rows show
+  "app · title".
+- Removing a profile is undoable.
+- New `backend.py toggle-active` command adds or removes the focused window,
+  for use from a keybinding.
+- New bar icon: a frame with two solid app tiles on its edge.
+
 ## 0.1.12 — Restore theme colors and streamline reconciliation
 
 - Preserve the selected profile and unsaved edits when applying settings fails.
