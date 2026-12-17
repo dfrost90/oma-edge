@@ -102,6 +102,8 @@ def validate(data):
 
     return result
 
+STRIP_TAG = 'oma-edge'
+
 def workspace_key(ws):
     # Hyprland 0.57 omits 'id' on special workspaces.
     return str(ws['id']) if ws.get('id', 0) > 0 else (ws['name'] if ws['name'].startswith('special:') else 'name:' + ws['name'])
@@ -232,6 +234,9 @@ class Hypr:
             method, fields = 'pin', 'action="toggle", window='+lua_string(value)
         elif name in ('setfloating', 'settiled'):
             method, fields = 'float', 'action='+lua_string('set' if name == 'setfloating' else 'unset')+', window='+lua_string(value)
+        elif name == 'tagwindow':
+            tag, window = value.rsplit(',', 1)
+            method, fields = 'tag', 'tag='+lua_string(tag)+', window='+lua_string(window)
         elif name == 'movetoworkspacesilent':
             ws, window = value.rsplit(',', 1)
             method, fields = 'move', 'workspace='+lua_string(ws)+', follow=false, window='+lua_string(window)
@@ -385,6 +390,8 @@ class Controller:
             target = 'address:' + address
             if c['pinned']:
                 self.dispatch('pin', target)
+            if STRIP_TAG in c.get('tags', ()):
+                self.dispatch('tagwindow', '-'+STRIP_TAG+','+target)
             self.dispatch('movetoworkspacesilent', original['workspace']+','+target)
             if original['floating']:
                 self.dispatch('setfloating', target)
@@ -548,6 +555,10 @@ class Controller:
             self.dispatch('movetoworkspacesilent', target_ws+','+target)
         if not client['floating']:
             self.dispatch('setfloating', target)
+        if STRIP_TAG not in client.get('tags', ()):
+            # bridge.lua keeps Omarchy's floating-window titlebar off tagged windows.
+            self.dispatch('tagwindow', '+'+STRIP_TAG+','+target)
+            client.setdefault('tags', []).append(STRIP_TAG)
         if pin and not client['pinned']:
             self.dispatch('pin', target)
         if client.get('fullscreen'):

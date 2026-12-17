@@ -31,7 +31,7 @@ class ReconcileTests(unittest.TestCase):
             'profiles': [profile(slots=[{'id': 'chat', 'class': 'chat', 'weight': 1}])]})
         self.hypr.clients = [client('chat', 1)]
         self.controller.reconcile()
-        self.hypr.clients[0].update(at=[2764, 42], size=[664, 1386])
+        self.hypr.clients[0].update(at=[2764, 42], size=[664, 1386], tags=['oma-edge'])
         self.controller.reconcile()
         with patch.object(self.hypr, 'read', wraps=self.hypr.read) as read, \
                 patch.object(self.hypr, 'reservations', wraps=self.hypr.reservations) as layers, \
