@@ -37,20 +37,19 @@ Ui.Panel {
     function groupedProfiles() { return ProfileModel.groupedProfiles(config) }
     readonly property var focusedMonitor: monitors.filter(function(m) { return m.focused })[0] || monitors[0] || null
     readonly property string hereWorkspace: currentWorkspace(focusedMonitor)
-    readonly property var workspaceOptions: {
-        // Match Omarchy’s Workspaces widget: five base slots plus live slots through 10.
-        var values = ["1", "2", "3", "4", "5"]
-        ;(snapshot.workspaces || []).forEach(function(w) {
-            if (w.id > 0 && w.id <= 10) values.push(String(w.id))
-        })
-        // Named workspaces stay selectable once a profile or the focus uses them.
-        if (hereWorkspace.startsWith("name:")) values.push(hereWorkspace)
-        if (draft) draft.workspaces.forEach(function(w) { if (w !== "*") values.push(w) })
-        values = values.filter(function(v, i, arr) { return arr.indexOf(v) === i })
-        values.sort(function(a,b) { return /^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b) })
-        return values.map(function(v) { return {value:v, label:v.startsWith("name:") ? v.slice(5) : v} })
-            .concat([{value:"*", label:"All"}])
+    // Omarchy's monitor -> workspace block assignment, as its own bar reads it.
+    property var workspaceBlocks: ({})
+    FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitors/workspaces"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.workspaceBlocks = ProfileModel.parseBlocks(text())
+        onLoadFailed: root.workspaceBlocks = ({})
     }
+    readonly property var workspaceOptions: ProfileModel.workspaceChoices(
+        ProfileModel.monitorBlock(workspaceBlocks, focusedMonitor), snapshot.workspaces || [],
+        [hereWorkspace].concat(draft ? draft.workspaces : []))
     readonly property bool draftIsAll: draft !== null && draft.workspaces.indexOf("*") >= 0
     readonly property bool hasAllProfile: draft !== null && profiles.some(function(p) {
         return p.monitor === draft.monitor && p.workspaces.indexOf("*") >= 0
@@ -59,7 +58,7 @@ Ui.Panel {
     readonly property bool canCustomizeHere: draftIsAll && focusedMonitor !== null &&
         draft.monitor === focusedMonitor.name && ProfileModel.profileFor(profiles, focusedMonitor.name, hereWorkspace) === profileIndex
     readonly property var profileLabels: profiles.map(function(p) {
-        return p.monitor + " · " + (p.workspaces.indexOf("*") >= 0 ? "All workspaces" : "Workspaces " + p.workspaces.map(function(w) { return w.replace("name:", "") }).join(", "))
+        return p.monitor + " · " + (p.workspaces.indexOf("*") >= 0 ? "All workspaces" : "Workspaces " + p.workspaces.map(ProfileModel.workspaceLabel).join(", "))
     })
     function clone(v) { return ProfileModel.clone(v) }
     function selectProfile(i) {
@@ -456,12 +455,12 @@ Ui.Panel {
                             spacing: Style.spacing.controlGap
                             Caption {
                                 Layout.fillWidth: true
-                                text: "Workspace " + root.hereWorkspace.replace("name:", "") + " uses this profile."
+                                text: "Workspace " + ProfileModel.workspaceLabel(root.hereWorkspace) + " uses this profile."
                                 font.pixelSize: Style.font.caption
                                 opacity: 0.7
                             }
                             Action {
-                                text: "Customize " + root.hereWorkspace.replace("name:", "")
+                                text: "Customize " + ProfileModel.workspaceLabel(root.hereWorkspace)
                                 tooltipText: "Give this workspace its own strip, or none"
                                 enabled: !rpc.running
                                 onClicked: root.customizeHere()
