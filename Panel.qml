@@ -327,7 +327,9 @@ Ui.Panel {
         owner: root
         bar: root.bar
         open: root.opened
-        contentWidth: panel.fittedContentWidth(Style.space(460))
+        // Fit the content, capped for long window titles. The floor keeps the header
+        // subtitle and profile picker whole, since PanelHero reports no implicit width.
+        contentWidth: panel.fittedContentWidth(Math.max(Style.space(320), Math.ceil(body.implicitWidth + scrollArea.effectiveScrollBarWidth)), Style.space(460))
         contentHeight: panel.fittedContentHeight(body.implicitHeight + footer.implicitHeight + Style.space(16), Style.space(880))
         focusTarget: form
         ColumnLayout {

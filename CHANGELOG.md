@@ -7,6 +7,7 @@
   and labeling the current workspace 21. Saved profiles are unchanged.
 - The panel no longer fails with `'id'` on Hyprland 0.57, which leaves the id
   off special workspaces.
+- The panel sizes to its content instead of a fixed width.
 - The **Here** row is now **Strip**, with an on/off switch in place of the
   **Strip** / **No strip here** buttons.
 - Strip margins follow Hyprland's `gaps_out` and `gaps_in` settings instead of
