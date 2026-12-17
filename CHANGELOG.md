@@ -8,6 +8,8 @@
 - The panel no longer fails with `'id'` on Hyprland 0.57, which leaves the id
   off special workspaces.
 - The panel sizes to its content instead of a fixed width.
+- Apps show their friendly name from the desktop entry (Telegram, not
+  `org.telegram.desktop`), and the "Strip width" caption is gone.
 - The **Here** row is now **Strip**, with an on/off switch in place of the
   **Strip** / **No strip here** buttons.
 - Strip margins follow Hyprland's `gaps_out` and `gaps_in` settings instead of

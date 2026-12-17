@@ -61,6 +61,12 @@ Ui.Panel {
         return p.monitor + " · " + (p.workspaces.indexOf("*") >= 0 ? "All workspaces" : "Workspaces " + p.workspaces.map(ProfileModel.workspaceLabel).join(", "))
     })
     function clone(v) { return ProfileModel.clone(v) }
+    // Friendly app name from the desktop entry, e.g. org.telegram.desktop -> Telegram.
+    function appName(cls) {
+        if (!cls || !DesktopEntries.applications.values.length) return cls || ""
+        var entry = DesktopEntries.heuristicLookup(cls)
+        return entry && entry.name ? entry.name : cls
+    }
     function selectProfile(i) {
         profileIndex = i
         draft = i >= 0 && i < profiles.length ? clone(profiles[i]) : null
@@ -500,7 +506,6 @@ Ui.Panel {
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    Caption { text: "Strip width · " + (root.draft ? root.draft.width : 20) + "%"; font.pixelSize: Style.font.bodySmall }
                                     Ui.CursorSurface {
                                         Layout.fillWidth: true
                                         implicitHeight: widthSlider.implicitHeight + Style.space(12)
@@ -571,7 +576,7 @@ Ui.Panel {
                                             height: (preview.height - Style.space(24) - (parent.slots.length - 1) * parent.spacing) * modelData.weight / parent.total
                                             color: Style.selectedFillFor(Commons.Color.foreground, Commons.Color.accent)
                                             radius: Style.cornerRadius
-                                            Caption { anchors.fill: parent; anchors.margins: Style.space(3); text: modelData.class || modelData.label; font.pixelSize: Style.font.caption; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                            Caption { anchors.fill: parent; anchors.margins: Style.space(3); text: root.appName(modelData.class) || modelData.label; font.pixelSize: Style.font.caption; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                         }
                                     }
                                 }
@@ -589,7 +594,7 @@ Ui.Panel {
                                     required property int index
                                     Layout.fillWidth: true
                                     spacing: Style.spacing.controlGap
-                                    Caption { text: ProfileModel.slotLabel(modelData); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                                    Caption { text: ProfileModel.slotLabel(modelData, root.appName); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                                     Ui.Dropdown {
                                         showLabel: false
                                         Layout.preferredWidth: Style.space(70)
@@ -609,7 +614,7 @@ Ui.Panel {
                                 triggerLabel: "+ Add an open window"
                                 placeholderText: "Search apps and window titles…"
                                 emptyText: "No other open windows"
-                                options: root.pickableWindows.map(function(c) { return {value:root.windowKey(c), label:c.title || c.class, description:c.class} })
+                                options: root.pickableWindows.map(function(c) { return {value:root.windowKey(c), label:c.title || root.appName(c.class), description:root.appName(c.class)} })
                                 enabled: root.draft !== null && root.draft.slots.length < 6
                                 onChanged: function(selectedWindow) {
                                     root.addWindow(selectedWindow)

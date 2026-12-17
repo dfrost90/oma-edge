@@ -154,9 +154,11 @@ function workspaceChoices(block, workspaces, extras) {
         .concat([{value: "*", label: "All"}])
 }
 
-function slotLabel(slot) {
-    var label = slot.label || slot.class
-    return slot.class && label !== slot.class ? slot.class + " · " + label : label
+// appName maps a window class to a friendly name (the desktop entry's Name).
+function slotLabel(slot, appName) {
+    var app = slot.class && typeof appName === "function" ? appName(slot.class) || slot.class : slot.class
+    var label = slot.label && slot.label !== slot.class ? slot.label : app
+    return app && label !== app ? app + " · " + label : label
 }
 
 // Open windows that are not already in this profile or another strip.

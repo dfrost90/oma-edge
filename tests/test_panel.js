@@ -245,3 +245,11 @@ assert.deepEqual(chips.map(c => c.value), ['21','22','23','24','25','27','name:m
 assert.deepEqual(chips.map(c => c.label), ['1','2','3','4','5','7','mail','All']);
 assert.deepEqual(ProfileModel.workspaceChoices(0, [], []).map(c => c.label), ['1','2','3','4','5','All']);
 assert.equal(ProfileModel.workspaceLabel('30'), '10');
+
+// Friendly app names replace raw classes, without repeating a title that matches.
+const names = {'org.telegram.desktop':'Telegram'};
+const appName = cls => names[cls] || cls;
+assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Telegram'}, appName), 'Telegram');
+assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Saved Messages'}, appName), 'Telegram · Saved Messages');
+assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'org.telegram.desktop'}, appName), 'Telegram');
+assert.equal(ProfileModel.slotLabel({class:'kitty', label:'Nvim'}, appName), 'kitty · Nvim');
