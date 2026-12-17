@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.13 — Safer reclaiming and a simpler panel
 
 - When an assigned app closes, reclaim only a window of that app opened afterwards,
   instead of moving another window that was already open (for example a second

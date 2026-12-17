@@ -1,31 +1,26 @@
-# Oma Edge 0.1.12
+# Oma Edge 0.1.13
 
-Restores theme colors for the panel's custom labels, header icon and layout
-preview and window picker. Failed saves now preserve the selected profile and unsaved edits.
-Slot IDs remain stable when apps are reordered, weights change or workspaces
-are added and removed.
+When an assigned app closes, its slot now reclaims only a window of that app
+opened afterwards; windows already open elsewhere are no longer moved into the
+strip. A profile that no longer fits one monitor no longer stops updates on the
+others. Workspace moves/renames and, while a slot waits, window title changes
+now trigger reconciliation.
 
-Unchanged reconciliation uses four compositor queries instead of eight and
-skips identical recovery journal writes. Recovery records are still written
-before window mutations. Monitor reservations are applied together, with
-acknowledgements handled by the event loop so workspace events and status
-requests remain responsive. Save replies wait for acknowledgement or rollback.
-
-Profile transformations are extracted into `ProfileModel.js`, and controller
-reconciliation is separated into snapshot indexing, constraint tracking,
-planning, window updates and recovery stages.
-
-Retains the clipboard-safe weight selector and bounded, native-read-only window
-search from 0.1.11, along with the scrolling-focus fix and private stdin transport.
+The panel opens on the current workspace's profile and applies changes live with
+Undo. All is a workspace chip, Customize creates a workspace override, No strip
+here replaces the old enable toggle, Left/Right buttons replace the edge
+dropdown, and the window picker hides windows already in a strip. A new
+`backend.py toggle-active` command adds or removes the focused window. The bar
+icon now shows two solid app tiles. The plugin ID is unchanged.
 
 ## Verification
 
-- 51 Python tests, including an isolated daemon test for deferred saves and
+- 62 Python tests, including an isolated daemon test for deferred saves and
   status requests, plus simulated multi-monitor acknowledgement and rollback.
-- JavaScript checks for profile selection, stable slot IDs and private request
-  transport; Lua bridge checks and syntax checks; Qt Quick keyboard-search tests.
-- Quickshell execution of the extracted profile model and visual inspection
-  of the installed panel.
+- JavaScript checks for live apply, queued edits, undo, workspace chips,
+  window picker filtering, stable slot IDs and private request transport; Lua bridge checks and syntax checks; Qt Quick keyboard-search tests.
+- The 0.1.13 panel needs visual inspection on an installed desktop before
+  marketplace promotion.
 - Bounded private-Wayland clipboard regression: baseline one unsolicited read
   and a 4,071 ms heartbeat gap; patched zero reads and a 252 ms maximum gap.
   The test does not connect to the desktop clipboard.
