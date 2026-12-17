@@ -622,30 +622,82 @@ class Controller:
             self.refresh()
             return self.publish()
         if action == 'save':
-            if self.pending_save is not None:
-                return {'ok': False, 'error': 'Another configuration is still being applied'}
-            config = validate(req['config'])
+            return self.save(req['config'])
+        if action == 'toggle_active':
             self.refresh()
-            # Reject impossible geometry before writing or moving anything.
-            for p in config['profiles']:
-                m = next((m for m in self.monitors if m['name'] == p['monitor']), None)
-                if config['enabled'] and p['enabled'] and m:
-                    geometry(m, p, self.reservations.get(m['name'], (0, 0)))
-            previous = copy.deepcopy(self.config)
-            previous_bindings = dict(self.bindings)
-            if CONFIG.exists():
-                atomic_json(CONFIG.with_suffix('.json.previous'), self.config)
-            atomic_json(CONFIG, config)
-            self.pending_save = {'config': previous, 'bindings': previous_bindings}
-            self.save_result = None
-            self.set_config(config)
-            self.reconcile()
-            # None defers the RPC reply until surface acknowledgement or rollback.
-            return self.save_result
+            return self.save(self.toggle_active())
         if action == 'reapply':
             self.reconcile()
             return {'ok': not self.error, 'error': self.error, 'pending': self.waiting}
         raise ValueError('Unknown action')
+
+    def toggle_active(self):
+        """A configuration with the focused window added to, or removed from, its strip."""
+        if not self.config['enabled']:
+            raise ValueError('Oma Edge is turned off')
+        if self.pending_save is not None:
+            raise ValueError('Another configuration is still being applied')
+        window = self.hypr.read('activewindow')
+        if not isinstance(window, dict) or not window.get('address'):
+            raise ValueError('No focused window')
+        config = copy.deepcopy(self.config)
+        def siblings(profile):
+            return [p for p in config['profiles'] if p is profile or
+                    (profile.get('group') and p.get('group') == profile['group'])]
+        for profile in config['profiles']:
+            for index, slot in enumerate(profile['slots']):
+                if self.bindings.get(slot['id']) == window['address']:
+                    for p in siblings(profile):
+                        p['slots'].pop(index)
+                    return config
+        if window.get('fullscreen') or window.get('grouped'):
+            raise ValueError('Fullscreen and grouped windows cannot join the strip')
+        monitor = next((m for m in self.monitors if m.get('focused')), None)
+        if monitor is None:
+            raise ValueError('No focused monitor')
+        workspace = workspace_key(monitor['activeWorkspace'])
+        own = [p for p in config['profiles'] if p['monitor'] == monitor['name']]
+        profile = (next((p for p in own if p['workspace'] == workspace), None) or
+                   next((p for p in own if p['workspace'] == '*'), None))
+        if profile is None:
+            if workspace.startswith('special:'):
+                raise ValueError('Switch to a regular workspace first')
+            profile = {'monitor': monitor['name'], 'workspace': workspace, 'enabled': True,
+                       'width': 20, 'side': 'right', 'slots': [],
+                       'group': 'group_' + str(time.time_ns())}
+            config['profiles'].append(profile)
+        if not profile['enabled']:
+            raise ValueError('The strip is off on this workspace')
+        if len(profile['slots']) >= 6:
+            raise ValueError('A strip supports up to six app slots')
+        title = window.get('title') or ''
+        for n, p in enumerate(siblings(profile)):
+            p['slots'].append({'id': f'slot_{time.time_ns()}_{n}', 'class': window['class'],
+                               'label': title or window['class'], 'weight': 1,
+                               'preferred': str(window.get('stableId', '')), 'windowTitle': title})
+        return config
+
+    def save(self, config):
+        if self.pending_save is not None:
+            return {'ok': False, 'error': 'Another configuration is still being applied'}
+        config = validate(config)
+        self.refresh()
+        # Reject impossible geometry before writing or moving anything.
+        for p in config['profiles']:
+            m = next((m for m in self.monitors if m['name'] == p['monitor']), None)
+            if config['enabled'] and p['enabled'] and m:
+                geometry(m, p, self.reservations.get(m['name'], (0, 0)))
+        previous = copy.deepcopy(self.config)
+        previous_bindings = dict(self.bindings)
+        if CONFIG.exists():
+            atomic_json(CONFIG.with_suffix('.json.previous'), self.config)
+        atomic_json(CONFIG, config)
+        self.pending_save = {'config': previous, 'bindings': previous_bindings}
+        self.save_result = None
+        self.set_config(config)
+        self.reconcile()
+        # None defers the RPC reply until surface acknowledgement or rollback.
+        return self.save_result
 
 EVENTS = {'workspace', 'workspacev2', 'focusedmon', 'openwindow', 'closewindow',
           'movewindow', 'movewindowv2', 'monitoradded', 'monitoraddedv2', 'monitorremoved',
@@ -825,7 +877,9 @@ if __name__ == '__main__':
         release_if_disabled()
     else:
         try:
-            if len(sys.argv) > 1 and sys.argv[1] == 'request-stdin':
+            if len(sys.argv) > 1 and sys.argv[1] == 'toggle-active':
+                req = {'action': 'toggle_active'}
+            elif len(sys.argv) > 1 and sys.argv[1] == 'request-stdin':
                 payload = sys.stdin.buffer.readline(1000001)
                 if len(payload) > 1000000:
                     raise ValueError('Request too large')

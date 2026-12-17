@@ -120,5 +120,50 @@ class EventFilterTests(unittest.TestCase):
         self.assertFalse(controller.wants_title_events())
 
 
+class ToggleActiveTests(unittest.TestCase):
+    setUp = test_controller.ControllerTests.setUp
+
+    def focus(self, c, workspace=1):
+        self.hypr.monitors[0].update(focused=True, activeWorkspace={'id': workspace, 'name': str(workspace)})
+        original = self.hypr.read
+        self.hypr.read = lambda name: dict(c) if name == 'activewindow' else original(name)
+
+    def test_adds_focused_window_to_a_new_profile_and_removes_it_again(self):
+        c = window(1, cls='chat', title='Team chat', workspace=3)
+        self.hypr.clients = [c]
+        self.focus(c, workspace=3)
+        self.assertEqual(self.controller.request({'action': 'toggle_active'}), {'ok': True})
+        profile, = self.controller.config['profiles']
+        self.assertEqual((profile['workspace'], profile['side'], profile['width']), ('3', 'right', 20))
+        self.assertEqual(profile['slots'][0]['preferred'], '1')
+        self.assertEqual(profile['slots'][0]['label'], 'Team chat')
+        self.assertIn('0x1', self.controller.managed)
+        self.assertEqual(self.controller.request({'action': 'toggle_active'}), {'ok': True})
+        self.assertEqual(self.controller.config['profiles'][0]['slots'], [])
+        self.assertNotIn('0x1', self.controller.managed)
+
+    def test_adds_to_every_workspace_of_a_grouped_profile(self):
+        grouped = [profile(workspace=w, group='g', slots=[]) for w in ('1', '2')]
+        self.controller.set_config(e.validate({'version': 1, 'enabled': True, 'profiles': grouped}))
+        c = window(5, cls='notes')
+        self.hypr.clients = [c]
+        self.focus(c)
+        self.assertEqual(self.controller.request({'action': 'toggle_active'}), {'ok': True})
+        self.assertEqual([len(p['slots']) for p in self.controller.config['profiles']], [1, 1])
+
+    def test_refuses_when_strip_is_off_here_or_full(self):
+        c = window(1, cls='chat')
+        self.hypr.clients = [c]
+        self.focus(c)
+        self.controller.set_config(e.validate({'version': 1, 'enabled': True,
+                                               'profiles': [profile(enabled=False, slots=[])]}))
+        with self.assertRaisesRegex(ValueError, 'off on this workspace'):
+            self.controller.request({'action': 'toggle_active'})
+        full = [{'id': f's{i}', 'class': 'x', 'weight': 1} for i in range(6)]
+        self.controller.set_config(e.validate({'version': 1, 'enabled': True, 'profiles': [profile(slots=full)]}))
+        with self.assertRaisesRegex(ValueError, 'six'):
+            self.controller.request({'action': 'toggle_active'})
+
+
 if __name__ == '__main__':
     unittest.main()
