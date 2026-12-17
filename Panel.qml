@@ -471,9 +471,16 @@ Ui.Panel {
                             visible: !root.draftIsAll && (root.hasAllProfile || (root.draft !== null && !root.draft.enabled))
                             Layout.fillWidth: true
                             spacing: Style.space(5)
-                            Caption { text: "Here"; font.pixelSize: Style.font.bodySmall; opacity: 0.65; Layout.fillWidth: true }
-                            Action { text: "Strip"; selected: root.draft !== null && root.draft.enabled; onClicked: if (!selected) root.edit("enabled", true) }
-                            Action { text: "No strip here"; selected: root.draft !== null && !root.draft.enabled; onClicked: if (!selected) root.edit("enabled", false) }
+                            Caption { text: "Strip"; font.pixelSize: Style.font.bodySmall; opacity: 0.65; Layout.fillWidth: true }
+                            Ui.ToggleSwitch {
+                                checked: root.draft !== null && root.draft.enabled
+                                activeFocusOnTab: true
+                                hasCursor: activeFocus
+                                Accessible.name: "Strip on this workspace"
+                                Keys.onSpacePressed: toggled()
+                                Keys.onReturnPressed: toggled()
+                                onToggled: if (root.draft !== null) root.edit("enabled", !checked)
+                            }
                         }
                         ColumnLayout {
                             visible: root.draft !== null && root.draft.enabled

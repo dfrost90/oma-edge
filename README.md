@@ -121,7 +121,7 @@ again. The horizontal bar always spans the full screen.
 
 When the focused workspace uses an **All workspaces** profile, **Customize**
 gives that workspace its own profile, starting as a copy. On such a workspace
-profile, **No strip here** gives it the full desktop.
+profile, turning the **Strip** switch off gives it the full desktop.
 
 The header switch enables/disables Oma Edge. Escape or clicking outside closes
 the panel.

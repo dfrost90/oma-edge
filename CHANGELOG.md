@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Workspace chips follow Omarchy's per-monitor numbering: a monitor on
+  workspaces 21-30 shows them as 1-10, like the bar, instead of offering 1-5
+  and labeling the current workspace 21. Saved profiles are unchanged.
+- The **Here** row is now **Strip**, with an on/off switch in place of the
+  **Strip** / **No strip here** buttons.
 - Strip margins follow Hyprland's `gaps_out` and `gaps_in` settings instead of
   fixed 12/14 px, and update after a Hyprland config reload.
 - The installer checks for Hyprland 0.56 or newer and stops with a clear message
