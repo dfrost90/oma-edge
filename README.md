@@ -81,7 +81,7 @@ The installer keeps your selected bar and does not clone or patch it. Oma Edge's
 service owns transparent, input-transparent side surfaces that reserve space
 for app windows after Hyprland places the normal top-layer bar. The bar retains
 its full width and its normal service access, including for plugins like OmaChat.
-Setup preflights requirements and restores changed configuration if a later step
+Setup checks for Hyprland 0.56 or newer, preflights requirements and restores changed configuration if a later step
 fails. Backups are kept under `~/.config/omarchy/edge-strip-backups/<timestamp>/`.
 
 ## Upgrading from the bar adapter
@@ -167,7 +167,8 @@ windows for sites such as YouTube.
 - `~/.config/omarchy/edge-strip.json`: versioned profiles, source of truth.
 - `edge-strip.json.previous`: configuration before the last successful save attempt.
 - `$XDG_RUNTIME_DIR/omarchy-edge-strip/`: local control socket, controller state, and
-  window recovery journal, limited to the current login/session.
+  window recovery journal, limited to the current login/session. An unreadable journal is set
+  aside as `journal.corrupt-*.json` and reported in the panel; the controller keeps running.
 - `reservations.json` in the runtime directory: controller requests consumed by
   the service's side surfaces. Requests are scoped to the current compositor session.
 - `bridge.lua`: notifies the controller when monitor geometry or layer reservations
@@ -200,6 +201,9 @@ clone. Afterwards, `omarchy plugin remove io.github.dfrost90.edge-strip` is
 optional. Use the uninstall script before deleting the source.
 
 ## Limits
+
+- Strip margins follow Hyprland's `general:gaps_out` (around the strip) and
+  `general:gaps_in` (twice that between apps), read again after a config reload.
 
 - Full-width integration is verified with the standard horizontal Omarchy bar.
   No custom clone is required, so upstream bar updates remain available. Arbitrary

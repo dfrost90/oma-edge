@@ -2,6 +2,7 @@
 """Install Oma Edge without replacing or modifying the active bar."""
 import argparse
 import datetime
+import json
 import os
 import re
 from pathlib import Path
@@ -52,10 +53,34 @@ def remove_legacy_bar_adapters():
         if clean != text:
             write(path, clean)
 
+MIN_HYPRLAND = (0, 56)  # Lua configuration with typed dispatchers.
+
+def hyprland_version():
+    """The running Hyprland version as a tuple, or None if it can't be read."""
+    try:
+        info = json.loads(run('hyprctl', 'version', '-j'))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    for key in ('tag', 'version'):
+        match = re.search(r'(\d+)\.(\d+)(?:\.(\d+))?', str(info.get(key, '')) if isinstance(info, dict) else '')
+        if match:
+            return tuple(int(n or 0) for n in match.groups())
+    return None
+
+def check_hyprland():
+    version = hyprland_version()
+    if version is None:
+        print('Warning: could not read the Hyprland version; Oma Edge needs 0.56 or newer.')
+    elif version[:2] < MIN_HYPRLAND:
+        raise SystemExit('Oma Edge needs Hyprland 0.56 or newer (Lua configuration with typed '
+                         'dispatchers); this session runs ' + '.'.join(map(str, version)) + '.')
+    return version
+
 def preflight():
     for command in ('hyprctl', 'omarchy', 'omarchy-shell'):
         if not shutil.which(command):
             raise SystemExit(f'Required command not found: {command}')
+    check_hyprland()
     target = CFG/'omarchy/plugins'/ID
     if (target.exists() or target.is_symlink()) and target.resolve() != ROOT:
         raise SystemExit(f'{target} already exists; refusing to overwrite another installation')
