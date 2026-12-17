@@ -90,6 +90,22 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.hypr.actions,[])
         self.assertEqual(self.controller.managed,{})
 
+    def test_strip_windows_are_tagged_once_and_untagged_on_restore(self):
+        # The tag keeps Omarchy's floating-window titlebar off strip apps (bridge.lua).
+        self.controller.config = e.validate({'version': 1, 'enabled': True,
+            'profiles': [profile(slots=[{'id': 'chat', 'class': 'chat', 'weight': 1}])]})
+        self.hypr.clients = [client('chat', 1)]
+        self.controller.reconcile()
+        self.assertEqual([a for a in self.hypr.actions if a[0] == 'tagwindow'], [('tagwindow', '+oma-edge,address:0x1')])
+        self.hypr.actions.clear()
+        self.hypr.clients[0]['tags'] = ['oma-edge']
+        self.controller.reconcile()
+        self.assertNotIn('tagwindow', [a[0] for a in self.hypr.actions])
+        c = dict(self.hypr.clients[0], pinned=False)
+        self.hypr.actions.clear()
+        self.controller.restore('0x1', c)
+        self.assertEqual(self.hypr.actions[0], ('tagwindow', '-oma-edge,address:0x1'))
+
     def test_restoring_tiled_window_unpins_and_returns_original_workspace(self):
         c={'stableId':'a','pid':22,'class':'chat','pinned':True}
         self.controller.managed['0x123']={'identity':'a:22:chat','workspace':'3','floating':False,'pinned':False}

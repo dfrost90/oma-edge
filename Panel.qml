@@ -37,20 +37,19 @@ Ui.Panel {
     function groupedProfiles() { return ProfileModel.groupedProfiles(config) }
     readonly property var focusedMonitor: monitors.filter(function(m) { return m.focused })[0] || monitors[0] || null
     readonly property string hereWorkspace: currentWorkspace(focusedMonitor)
-    readonly property var workspaceOptions: {
-        // Match Omarchy’s Workspaces widget: five base slots plus live slots through 10.
-        var values = ["1", "2", "3", "4", "5"]
-        ;(snapshot.workspaces || []).forEach(function(w) {
-            if (w.id > 0 && w.id <= 10) values.push(String(w.id))
-        })
-        // Named workspaces stay selectable once a profile or the focus uses them.
-        if (hereWorkspace.startsWith("name:")) values.push(hereWorkspace)
-        if (draft) draft.workspaces.forEach(function(w) { if (w !== "*") values.push(w) })
-        values = values.filter(function(v, i, arr) { return arr.indexOf(v) === i })
-        values.sort(function(a,b) { return /^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b) })
-        return values.map(function(v) { return {value:v, label:v.startsWith("name:") ? v.slice(5) : v} })
-            .concat([{value:"*", label:"All"}])
+    // Omarchy's monitor -> workspace block assignment, as its own bar reads it.
+    property var workspaceBlocks: ({})
+    FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitors/workspaces"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.workspaceBlocks = ProfileModel.parseBlocks(text())
+        onLoadFailed: root.workspaceBlocks = ({})
     }
+    readonly property var workspaceOptions: ProfileModel.workspaceChoices(
+        ProfileModel.monitorBlock(workspaceBlocks, focusedMonitor), snapshot.workspaces || [],
+        [hereWorkspace].concat(draft ? draft.workspaces : []))
     readonly property bool draftIsAll: draft !== null && draft.workspaces.indexOf("*") >= 0
     readonly property bool hasAllProfile: draft !== null && profiles.some(function(p) {
         return p.monitor === draft.monitor && p.workspaces.indexOf("*") >= 0
@@ -59,9 +58,15 @@ Ui.Panel {
     readonly property bool canCustomizeHere: draftIsAll && focusedMonitor !== null &&
         draft.monitor === focusedMonitor.name && ProfileModel.profileFor(profiles, focusedMonitor.name, hereWorkspace) === profileIndex
     readonly property var profileLabels: profiles.map(function(p) {
-        return p.monitor + " · " + (p.workspaces.indexOf("*") >= 0 ? "All workspaces" : "Workspaces " + p.workspaces.map(function(w) { return w.replace("name:", "") }).join(", "))
+        return p.monitor + " · " + (p.workspaces.indexOf("*") >= 0 ? "All workspaces" : "Workspaces " + p.workspaces.map(ProfileModel.workspaceLabel).join(", "))
     })
     function clone(v) { return ProfileModel.clone(v) }
+    // Friendly app name from the desktop entry, e.g. org.telegram.desktop -> Telegram.
+    function appName(cls) {
+        if (!cls || !DesktopEntries.applications.values.length) return cls || ""
+        var entry = DesktopEntries.heuristicLookup(cls)
+        return entry && entry.name ? entry.name : cls
+    }
     function selectProfile(i) {
         profileIndex = i
         draft = i >= 0 && i < profiles.length ? clone(profiles[i]) : null
@@ -328,7 +333,9 @@ Ui.Panel {
         owner: root
         bar: root.bar
         open: root.opened
-        contentWidth: panel.fittedContentWidth(Style.space(460))
+        // Fit the content, capped for long window titles. The floor keeps the header
+        // subtitle and profile picker whole, since PanelHero reports no implicit width.
+        contentWidth: panel.fittedContentWidth(Math.max(Style.space(320), Math.ceil(body.implicitWidth + scrollArea.effectiveScrollBarWidth)), Style.space(460))
         contentHeight: panel.fittedContentHeight(body.implicitHeight + footer.implicitHeight + Style.space(16), Style.space(880))
         focusTarget: form
         ColumnLayout {
@@ -456,12 +463,12 @@ Ui.Panel {
                             spacing: Style.spacing.controlGap
                             Caption {
                                 Layout.fillWidth: true
-                                text: "Workspace " + root.hereWorkspace.replace("name:", "") + " uses this profile."
+                                text: "Workspace " + ProfileModel.workspaceLabel(root.hereWorkspace) + " uses this profile."
                                 font.pixelSize: Style.font.caption
                                 opacity: 0.7
                             }
                             Action {
-                                text: "Customize " + root.hereWorkspace.replace("name:", "")
+                                text: "Customize " + ProfileModel.workspaceLabel(root.hereWorkspace)
                                 tooltipText: "Give this workspace its own strip, or none"
                                 enabled: !rpc.running
                                 onClicked: root.customizeHere()
@@ -472,9 +479,16 @@ Ui.Panel {
                             visible: !root.draftIsAll && (root.hasAllProfile || (root.draft !== null && !root.draft.enabled))
                             Layout.fillWidth: true
                             spacing: Style.space(5)
-                            Caption { text: "Here"; font.pixelSize: Style.font.bodySmall; opacity: 0.65; Layout.fillWidth: true }
-                            Action { text: "Strip"; selected: root.draft !== null && root.draft.enabled; onClicked: if (!selected) root.edit("enabled", true) }
-                            Action { text: "No strip here"; selected: root.draft !== null && !root.draft.enabled; onClicked: if (!selected) root.edit("enabled", false) }
+                            Caption { text: "Strip"; font.pixelSize: Style.font.bodySmall; opacity: 0.65; Layout.fillWidth: true }
+                            Ui.ToggleSwitch {
+                                checked: root.draft !== null && root.draft.enabled
+                                activeFocusOnTab: true
+                                hasCursor: activeFocus
+                                Accessible.name: "Strip on this workspace"
+                                Keys.onSpacePressed: toggled()
+                                Keys.onReturnPressed: toggled()
+                                onToggled: if (root.draft !== null) root.edit("enabled", !checked)
+                            }
                         }
                         ColumnLayout {
                             visible: root.draft !== null && root.draft.enabled
@@ -492,7 +506,6 @@ Ui.Panel {
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    Caption { text: "Strip width · " + (root.draft ? root.draft.width : 20) + "%"; font.pixelSize: Style.font.bodySmall }
                                     Ui.CursorSurface {
                                         Layout.fillWidth: true
                                         implicitHeight: widthSlider.implicitHeight + Style.space(12)
@@ -563,7 +576,7 @@ Ui.Panel {
                                             height: (preview.height - Style.space(24) - (parent.slots.length - 1) * parent.spacing) * modelData.weight / parent.total
                                             color: Style.selectedFillFor(Commons.Color.foreground, Commons.Color.accent)
                                             radius: Style.cornerRadius
-                                            Caption { anchors.fill: parent; anchors.margins: Style.space(3); text: modelData.class || modelData.label; font.pixelSize: Style.font.caption; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                            Caption { anchors.fill: parent; anchors.margins: Style.space(3); text: root.appName(modelData.class) || modelData.label; font.pixelSize: Style.font.caption; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                         }
                                     }
                                 }
@@ -581,7 +594,7 @@ Ui.Panel {
                                     required property int index
                                     Layout.fillWidth: true
                                     spacing: Style.spacing.controlGap
-                                    Caption { text: ProfileModel.slotLabel(modelData); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                                    Caption { text: ProfileModel.slotLabel(modelData, root.appName); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                                     Ui.Dropdown {
                                         showLabel: false
                                         Layout.preferredWidth: Style.space(70)
@@ -601,7 +614,7 @@ Ui.Panel {
                                 triggerLabel: "+ Add an open window"
                                 placeholderText: "Search apps and window titles…"
                                 emptyText: "No other open windows"
-                                options: root.pickableWindows.map(function(c) { return {value:root.windowKey(c), label:c.title || c.class, description:c.class} })
+                                options: root.pickableWindows.map(function(c) { return {value:root.windowKey(c), label:c.title || root.appName(c.class), description:root.appName(c.class)} })
                                 enabled: root.draft !== null && root.draft.slots.length < 6
                                 onChanged: function(selectedWindow) {
                                     root.addWindow(selectedWindow)

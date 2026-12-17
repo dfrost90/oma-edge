@@ -20,6 +20,11 @@ def monitor(**kw):
     return m
 
 class ModelTests(unittest.TestCase):
+    def test_workspace_key_accepts_special_workspace_without_id(self):
+        self.assertEqual(e.workspace_key({'address': 'special:edge-strip', 'type': 'special',
+                                          'name': 'special:edge-strip'}), 'special:edge-strip')
+        self.assertEqual(e.workspace_key({'id': 21, 'name': '21'}), '21')
+
     def test_legacy_full_bar_setting_is_ignored_and_no_longer_required(self):
         for legacy in (True, False, None):
             p = profile()

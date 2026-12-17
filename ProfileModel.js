@@ -43,7 +43,7 @@ function saveProfile(config, draft, remove) {
     var conflict = next.profiles.find(function(p) {
         return p.monitor === draft.monitor && draft.workspaces.indexOf(p.workspace) >= 0
     })
-    if (conflict) throw new Error("Workspace " + conflict.workspace.replace("name:", "") + " already has a profile. Edit that profile or unselect this workspace.")
+    if (conflict) throw new Error("Workspace " + workspaceLabel(conflict.workspace) + " already has a profile. Edit that profile or unselect this workspace.")
     var group = draft.group || newId("group")
     var usedIds = new Set()
     next.profiles.forEach(function(p) { p.slots.forEach(function(s) { usedIds.add(s.id) }) })
@@ -108,9 +108,57 @@ function toggleWorkspace(workspaces, value) {
     return next
 }
 
-function slotLabel(slot) {
-    var label = slot.label || slot.class
-    return slot.class && label !== slot.class ? slot.class + " · " + label : label
+// Omarchy gives each monitor a block of ten Hyprland workspaces (1-10, 11-20, ...)
+// and labels them 1-10 (default/hypr/monitor-workspaces.lua). Profiles keep the
+// real Hyprland ids; only what the panel shows follows Omarchy's numbering.
+var BLOCK_SLOTS = 10
+
+function blockOf(id) { return Math.floor((id - 1) / BLOCK_SLOTS) }
+
+// ~/.local/state/omarchy/monitors/workspaces: "block<TAB>connector<TAB>identity" lines.
+function parseBlocks(text) {
+    var blocks = {}
+    String(text || "").split("\n").forEach(function(line) {
+        var f = line.split("\t")
+        if (f.length >= 3 && f[1] !== "") blocks[f[1]] = parseInt(f[0], 10)
+    })
+    return blocks
+}
+
+function monitorBlock(blocks, monitor) {
+    if (!monitor) return 0
+    var block = blocks[monitor.name]
+    if (block !== undefined && !isNaN(block)) return block
+    var id = monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
+    return id > 0 ? blockOf(id) : 0
+}
+
+function workspaceLabel(value) {
+    if (value === "*") return "All"
+    if (value.indexOf("name:") === 0) return value.slice(5)
+    return /^\d+$/.test(value) ? String((Number(value) - 1) % BLOCK_SLOTS + 1) : value
+}
+
+// Chips like Omarchy's Workspaces widget: the block's first five, plus any of its
+// others that exist, plus whatever the draft or the focus already uses.
+function workspaceChoices(block, workspaces, extras) {
+    var base = block * BLOCK_SLOTS
+    var values = [1, 2, 3, 4, 5].map(function(n) { return String(base + n) })
+    ;(workspaces || []).forEach(function(w) {
+        if (w.id > 0 && blockOf(w.id) === block) values.push(String(w.id))
+    })
+    ;(extras || []).forEach(function(v) { if (v !== "*") values.push(v) })
+    values = values.filter(function(v, i, arr) { return arr.indexOf(v) === i })
+    values.sort(function(a,b) { return /^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b) })
+    return values.map(function(v) { return {value: v, label: workspaceLabel(v)} })
+        .concat([{value: "*", label: "All"}])
+}
+
+// appName maps a window class to a friendly name (the desktop entry's Name).
+function slotLabel(slot, appName) {
+    var app = slot.class && typeof appName === "function" ? appName(slot.class) || slot.class : slot.class
+    var label = slot.label && slot.label !== slot.class ? slot.label : app
+    return app && label !== app ? app + " · " + label : label
 }
 
 // Open windows that are not already in this profile or another strip.
@@ -129,5 +177,6 @@ function pushUndo(stack, entry, limit) {
 
 if (typeof module !== "undefined") module.exports = {
     clone, newId, profileKey, groupedProfiles, saveProfile, profileFor, blankProfile,
-    overrideOf, toggleWorkspace, slotLabel, availableWindows, pushUndo
+    overrideOf, toggleWorkspace, slotLabel, availableWindows, pushUndo,
+    blockOf, parseBlocks, monitorBlock, workspaceLabel, workspaceChoices
 }

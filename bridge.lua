@@ -36,3 +36,10 @@ hl.dsp.focus = function(options)
     return hl.dispatch(original)
   end
 end
+
+-- Omarchy 4.6 gives every floating window a titlebar (omarchy-hyprland-titlebars).
+-- Strip apps float, so the controller tags them and the bar stays off them. The
+-- plugin reloads the config once loaded, so this pass finds it.
+if hl.plugin and hl.plugin.hyprbars then
+  hl.window_rule({ match = { tag = "oma-edge" }, ["hyprbars:no_bar"] = true })
+end

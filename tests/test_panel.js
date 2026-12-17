@@ -234,3 +234,22 @@ draft.workspaces = ['2'];
 const reduced = ProfileModel.saveProfile(config, draft, false).config;
 assert.deepEqual(reduced.profiles[0].slots.map(s=>s.id), idsByWorkspace['2'].slice().reverse());
 console.log('Stable slot IDs passed');
+
+// Workspace chips follow Omarchy's per-monitor blocks: DP-2 on block 2 owns 21-30, shown as 1-10.
+const blocks = ProfileModel.parseBlocks('0\t\tLaptop panel\n2\tDP-2\tLG 34GP950G\n');
+assert.equal(ProfileModel.monitorBlock(blocks, {name:'DP-2', activeWorkspace:{id:21}}), 2);
+assert.equal(ProfileModel.monitorBlock({}, {name:'HDMI-A-1', activeWorkspace:{id:14}}), 1);
+assert.equal(ProfileModel.monitorBlock({}, {name:'eDP-1', activeWorkspace:{id:-98}}), 0);
+const chips = ProfileModel.workspaceChoices(2, [{id:21}, {id:27}, {id:3}, {id:-98}], ['21', 'name:mail']);
+assert.deepEqual(chips.map(c => c.value), ['21','22','23','24','25','27','name:mail','*']);
+assert.deepEqual(chips.map(c => c.label), ['1','2','3','4','5','7','mail','All']);
+assert.deepEqual(ProfileModel.workspaceChoices(0, [], []).map(c => c.label), ['1','2','3','4','5','All']);
+assert.equal(ProfileModel.workspaceLabel('30'), '10');
+
+// Friendly app names replace raw classes, without repeating a title that matches.
+const names = {'org.telegram.desktop':'Telegram'};
+const appName = cls => names[cls] || cls;
+assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Telegram'}, appName), 'Telegram');
+assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Saved Messages'}, appName), 'Telegram · Saved Messages');
+assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'org.telegram.desktop'}, appName), 'Telegram');
+assert.equal(ProfileModel.slotLabel({class:'kitty', label:'Nvim'}, appName), 'kitty · Nvim');
