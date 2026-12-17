@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Strip margins follow Hyprland's `gaps_out` and `gaps_in` settings instead of
+  fixed 12/14 px, and update after a Hyprland config reload.
+- The installer checks for Hyprland 0.56 or newer and stops with a clear message
+  on older versions.
+- An unreadable recovery journal no longer crashes the controller in a restart
+  loop. It is set aside as `journal.corrupt-*.json` and the panel reports it.
+- Release archives leave out the demo GIF, video and desktop capture (about 14 MB).
+
 ## 0.1.13 — Safer reclaiming and a simpler panel
 
 - When an assigned app closes, reclaim only a window of that app opened afterwards,

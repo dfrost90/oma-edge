@@ -121,16 +121,32 @@ def logical_size(m):
         w, h = h, w
     return round(w / m['scale']), round(h / m['scale'])
 
-def geometry(m, p, current=(0, 0), minimums=None, minimum_width=0):
+DEFAULT_GAPS = (12, 14)  # Outer margin, space between tiles (logical pixels).
+
+def parse_gap(option, default):
+    """Largest side of a Hyprland gap option from `hyprctl getoption -j`."""
+    if not isinstance(option, dict):
+        return default
+    value = option.get('custom', option.get('int'))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return max(0, int(value))
+    if isinstance(value, str):
+        numbers = [int(n) for n in re.findall(r'-?\d+', value)]
+        if numbers:
+            return max(0, max(numbers))
+    return default
+
+def geometry(m, p, current=(0, 0), minimums=None, minimum_width=0, gaps=DEFAULT_GAPS):
+    outer, between = gaps
     w, h = logical_size(m)
-    strip = max(round(w * p['width'] / 100), minimum_width + 24 if minimum_width else 0)
+    strip = max(round(w * p['width'] / 100), minimum_width + 2*outer if minimum_width else 0)
     left, top, right, bottom = m.get('reserved', [0, 0, 0, 0])
     left, right = max(0, left-current[0]), max(0, right-current[1])
     if strip > w-left-right:
         raise ValueError('App minimum width does not fit this monitor. Use a wider monitor or reduce app scaling.')
     x = m['x'] + (left if p['side'] == 'left' else w-right-strip)
-    y = m['y'] + top + 12
-    available = h-top-bottom-24 - max(0, len(p['slots'])-1)*14
+    y = m['y'] + top + outer
+    available = h-top-bottom-2*outer - max(0, len(p['slots'])-1)*between
     if available < len(p['slots'])*100 or strip < 100:
         raise ValueError('Not enough screen space for this many slots')
     floors = minimums or [0] * len(p['slots'])
@@ -158,8 +174,8 @@ def geometry(m, p, current=(0, 0), minimums=None, minimum_width=0):
             remaining.remove(i)
     boxes = []
     for height in heights:
-        boxes.append((x+12, y, strip-24, height))
-        y += height + 14
+        boxes.append((x+outer, y, strip-2*outer, height))
+        y += height + between
     return strip, boxes
 
 class Hypr:
@@ -174,6 +190,21 @@ class Hypr:
         # Window titles may contain the word "error": don't interpret JSON as status.
         p = subprocess.run(['hyprctl', '-j', name], capture_output=True, text=True, timeout=5, check=True)
         return json.loads(p.stdout)
+
+    def gaps(self):
+        """Strip margins that match the user's Hyprland gaps."""
+        options = {}
+        for name in ('general:gaps_out', 'general:gaps_in'):
+            try:
+                p = subprocess.run(['hyprctl', '-j', 'getoption', name], capture_output=True,
+                                   text=True, timeout=5, check=True)
+                options[name] = json.loads(p.stdout)
+            except (OSError, subprocess.SubprocessError, ValueError):
+                options[name] = None
+        outer = parse_gap(options['general:gaps_out'], DEFAULT_GAPS[0])
+        # Hyprland puts gaps_in on both sides of a shared edge.
+        between = 2 * parse_gap(options['general:gaps_in'], DEFAULT_GAPS[1] / 2)
+        return outer, round(between)
 
     def reserve(self, desired):
         """Publish all outputs together; the controller observes acknowledgements."""
@@ -227,9 +258,11 @@ class Controller:
         self.minimum_heights = {}
         self.minimum_widths = {}
         self.size_requests = {}
+        self.gaps = None  # Read from Hyprland on first use and after config reloads.
         self.settle_at = None
         self.error = ''
         self.config_error = ''
+        self.notice = ''
         self.last_state = None
         self.last_journal = None
         self.pending_reservation = None
@@ -242,12 +275,31 @@ class Controller:
         self.workspaces = []
         self.journal_path = RUNTIME/'journal.json'
         if self.journal_path.exists():
-            saved = json.loads(self.journal_path.read_text())
-            if saved.get('session') == os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
-                self.managed = saved.get('managed', {})
-                self.saved_bindings = saved.get('slot_bindings', {})
-                self.exclusions = {k: set(v) for k, v in saved.get('slot_exclusions', {}).items()}
-                self.reservations = {k: tuple(v) for k, v in saved.get('reservations', {}).items()}
+            try:
+                self.recover(json.loads(self.journal_path.read_text()))
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                # A damaged journal must not stop the controller from starting.
+                # Keep it for inspection and continue without recovery data.
+                self.managed, self.saved_bindings, self.exclusions, self.reservations = {}, {}, {}, {}
+                kept = self.journal_path.with_name(f'journal.corrupt-{time.time_ns()}.json')
+                try:
+                    self.journal_path.replace(kept)
+                except OSError:
+                    kept = self.journal_path
+                self.notice = f'Recovery journal was unreadable and was set aside ({kept.name}): {exc}'
+                print(self.notice, file=sys.stderr)
+
+    def recover(self, saved):
+        if saved.get('session') != os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+            return
+        managed = saved.get('managed', {})
+        if not isinstance(managed, dict) or not all(
+                isinstance(v, dict) and 'identity' in v for v in managed.values()):
+            raise ValueError('managed windows are malformed')
+        self.managed = managed
+        self.saved_bindings = dict(saved.get('slot_bindings', {}))
+        self.exclusions = {k: set(v) for k, v in saved.get('slot_exclusions', {}).items()}
+        self.reservations = {k: tuple(v) for k, v in saved.get('reservations', {}).items()}
 
     def load(self):
         config = validate(json.loads(CONFIG.read_text())) if CONFIG.exists() else copy.deepcopy(DEFAULT)
@@ -345,6 +397,9 @@ class Controller:
         self.journal()
 
     def refresh(self):
+        if self.gaps is None:
+            reader = getattr(self.hypr, 'gaps', None)
+            self.gaps = reader() if reader else DEFAULT_GAPS
         self.monitors = self.hypr.read('monitors')
         self.clients = self.hypr.read('clients')
         self.workspaces = self.hypr.read('workspaces')
@@ -387,8 +442,8 @@ class Controller:
             profile = active[name]
             current = self.reservations.get(name, (0, 0))
             try:
-                width = geometry(monitor, profile, current,
-                                 minimum_width=self.profile_minimum_width(profile))[0] if profile else 0
+                width = geometry(monitor, profile, current, minimum_width=self.profile_minimum_width(profile),
+                                 gaps=self.gaps)[0] if profile else 0
             except ValueError as exc:
                 # Leave this monitor as it is; other monitors keep working.
                 self.monitor_errors[name] = str(exc)
@@ -461,7 +516,7 @@ class Controller:
     def plan_geometry(self, profile, matched, monitor, current, now):
         occupied = dict(profile, slots=[slot for slot, _ in matched])
         minimum_width = self.profile_minimum_width(profile)
-        target_width = geometry(monitor, occupied, current, minimum_width=minimum_width)[0] - 24
+        target_width = geometry(monitor, occupied, current, minimum_width=minimum_width, gaps=self.gaps)[0] - 2*self.gaps[0]
         keys = [(c['address'], self.identity(c), target_width) for _, c in matched]
         for key, (_, client) in zip(keys, matched):
             request = self.size_requests.get(key)
@@ -469,7 +524,7 @@ class Controller:
                 if client['size'][1] > request[0] + 1:
                     self.minimum_heights[key] = client['size'][1]
         floors = [self.minimum_heights.get(key, 0) for key in keys]
-        return geometry(monitor, occupied, current, floors, minimum_width)[1]
+        return geometry(monitor, occupied, current, floors, minimum_width, self.gaps)[1]
 
     def apply_window(self, profile, client, box, monitor, visible):
         address = client['address']
@@ -588,7 +643,7 @@ class Controller:
             left, right = self.reservations.get(m['name'], (0, 0))
             bars[m['name']] = {'left': left, 'right': right}
         state = {'config': self.config, 'monitors': self.monitors, 'clients': self.clients,
-                 'workspaces': self.workspaces, 'bars': bars, 'error': self.config_error or self.error or self.monitor_message(),
+                 'workspaces': self.workspaces, 'bars': bars, 'error': self.config_error or self.error or self.monitor_message() or self.notice,
                  'bindings': self.bindings}
         if state != self.last_state:
             atomic_json(RUNTIME/'state.json', state)
@@ -686,7 +741,7 @@ class Controller:
         for p in config['profiles']:
             m = next((m for m in self.monitors if m['name'] == p['monitor']), None)
             if config['enabled'] and p['enabled'] and m:
-                geometry(m, p, self.reservations.get(m['name'], (0, 0)))
+                geometry(m, p, self.reservations.get(m['name'], (0, 0)), gaps=self.gaps)
         previous = copy.deepcopy(self.config)
         previous_bindings = dict(self.bindings)
         if CONFIG.exists():
@@ -796,6 +851,8 @@ def daemon():
                     event_buffer += chunk
                     lines = event_buffer.split(b'\n')
                     event_buffer = lines.pop()
+                    if any(line.startswith(b'configreloaded') for line in lines):
+                        controller.gaps = None  # Gap settings may have changed.
                     if relevant_events(lines, controller.wants_title_events()):
                         event_at = time.monotonic() + .06
                         pending = min(pending, event_at) if pending is not None else event_at
