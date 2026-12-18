@@ -106,6 +106,45 @@ class ControllerTests(unittest.TestCase):
         self.controller.restore('0x1', c)
         self.assertEqual(self.hypr.actions[0], ('tagwindow', '-oma-edge,address:0x1'))
 
+    def test_titlebar_rule_is_refreshed_after_tag_changes(self):
+        # hyprbars doesn't re-check rules on tag changes; re-adding the rule does.
+        rule = ('titlebarrule', '')
+        self.controller.config = e.validate({'version': 1, 'enabled': True,
+            'profiles': [profile(slots=[{'id': 'chat', 'class': 'chat', 'weight': 1}])]})
+        self.hypr.clients = [client('chat', 1)]
+        self.controller.reconcile()
+        actions = self.hypr.actions
+        self.assertEqual(actions.count(rule), 1)
+        self.assertGreater(actions.index(rule), actions.index(('tagwindow', '+oma-edge,address:0x1')))
+        # No tag change, no refresh.
+        self.hypr.actions.clear()
+        self.hypr.clients[0].update(tags=['oma-edge'])
+        self.controller.reconcile()
+        self.assertNotIn(rule, self.hypr.actions)
+        # Releasing the window untags it, and the refresh gives its titlebar back.
+        self.controller.config = e.validate({'version': 1, 'enabled': False, 'profiles': []})
+        self.hypr.actions.clear()
+        self.controller.reconcile()
+        self.assertIn(('tagwindow', '-oma-edge,address:0x1'), self.hypr.actions)
+        self.assertIn(rule, self.hypr.actions)
+
+    def test_titlebar_rule_is_refreshed_once_for_windows_tagged_before_start(self):
+        rule = ('titlebarrule', '')
+        self.hypr.clients = [dict(client('chat', 1), tags=['oma-edge'])]
+        self.controller.reconcile()
+        self.assertEqual(self.hypr.actions.count(rule), 1)
+        self.hypr.actions.clear()
+        self.controller.reconcile()
+        self.assertNotIn(rule, self.hypr.actions)
+
+    def test_hypr_titlebar_rule_is_guarded_lua(self):
+        hypr = e.Hypr()
+        with patch.object(hypr, 'run') as run:
+            hypr.dispatch('titlebarrule', '')
+        run.assert_called_once_with('eval', e.TITLEBAR_RULE)
+        self.assertTrue(e.TITLEBAR_RULE.startswith('if hl.plugin and hl.plugin.hyprbars then'))
+        self.assertIn('tag = "oma-edge"', e.TITLEBAR_RULE)
+
     def test_restoring_tiled_window_unpins_and_returns_original_workspace(self):
         c={'stableId':'a','pid':22,'class':'chat','pinned':True}
         self.controller.managed['0x123']={'identity':'a:22:chat','workspace':'3','floating':False,'pinned':False}

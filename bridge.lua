@@ -7,6 +7,107 @@ local getenv = os and os.getenv or function() return nil end
 local runtime = getenv("XDG_RUNTIME_DIR")
 local marker = runtime and (runtime .. "/omarchy-edge-strip-bridge") or nil
 
+-- Minimal JSON reader for shell.json. Returns nil on any syntax error.
+-- Objects and arrays are tagged so the enabled check can tell them apart.
+local OBJECT, ARRAY = {}, {}
+local function decode_json(text)
+  local pos = 1
+  local value
+  local function space() pos = text:find("[^ \t\r\n]", pos) or (#text + 1) end
+  local function str()
+    local out, i = {}, pos + 1
+    while true do
+      local c = text:sub(i, i)
+      if c == "" then error("eof") end
+      if c == '"' then pos = i + 1; return table.concat(out) end
+      if c == "\\" then
+        local e = text:sub(i + 1, i + 1)
+        local map = {['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t"}
+        if map[e] then out[#out + 1] = map[e]; i = i + 2
+        elseif e == "u" and text:sub(i + 2, i + 5):match("^%x%x%x%x$") then
+          local code = tonumber(text:sub(i + 2, i + 5), 16)
+          out[#out + 1] = code < 128 and string.char(code) or "?"; i = i + 6
+        else error("escape") end
+      elseif c:byte() < 32 then error("control")
+      else out[#out + 1] = c; i = i + 1 end
+    end
+  end
+  function value()
+    space()
+    local c = text:sub(pos, pos)
+    if c == "{" then
+      local obj = {[OBJECT] = true}
+      pos = pos + 1; space()
+      if text:sub(pos, pos) == "}" then pos = pos + 1; return obj end
+      while true do
+        space()
+        if text:sub(pos, pos) ~= '"' then error("key") end
+        local key = str(); space()
+        if text:sub(pos, pos) ~= ":" then error("colon") end
+        pos = pos + 1
+        obj[key] = value(); space()
+        local sep = text:sub(pos, pos); pos = pos + 1
+        if sep == "}" then return obj end
+        if sep ~= "," then error("object") end
+      end
+    elseif c == "[" then
+      local arr = {[ARRAY] = true}
+      pos = pos + 1; space()
+      if text:sub(pos, pos) == "]" then pos = pos + 1; return arr end
+      while true do
+        arr[#arr + 1] = value(); space()
+        local sep = text:sub(pos, pos); pos = pos + 1
+        if sep == "]" then return arr end
+        if sep ~= "," then error("array") end
+      end
+    elseif c == '"' then return str()
+    else
+      local word = text:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos) or text:match("^%a+", pos)
+      if not word then error("value") end
+      pos = pos + #word
+      if word == "true" then return true elseif word == "false" then return false
+      elseif word == "null" then return OBJECT -- any non-entry placeholder
+      elseif tonumber(word) then return tonumber(word) end
+      error("literal")
+    end
+  end
+  local ok, result = pcall(function()
+    local v = value(); space()
+    if pos <= #text then error("trailing") end
+    return v
+  end)
+  if ok then return result end
+  return nil
+end
+
+-- Same rule as backend.plugin_enabled(): the plugin is enabled when its ID is an
+-- entry (a string, or an object's "id") of the top-level "plugins" list or of a
+-- section list under "bar.layout". Other mentions of the ID don't count.
+-- An unreadable or invalid file keeps the bridge loaded.
+local function enabled_in(shell)
+  if type(shell) ~= "table" or not shell[OBJECT] then return true end
+  local function is_entry(entry)
+    if entry == PLUGIN_ID then return true end
+    return type(entry) == "table" and entry[OBJECT] and entry.id == PLUGIN_ID
+  end
+  local function in_list(list)
+    if type(list) ~= "table" or not list[ARRAY] then return false end
+    for _, entry in ipairs(list) do
+      if is_entry(entry) then return true end
+    end
+    return false
+  end
+  if in_list(shell.plugins) then return true end
+  local bar = shell.bar
+  local layout = type(bar) == "table" and bar[OBJECT] and bar.layout
+  if type(layout) == "table" and layout[OBJECT] then
+    for key, section in pairs(layout) do
+      if key ~= OBJECT and in_list(section) then return true end
+    end
+  end
+  return false
+end
+
 local function plugin_enabled()
   local config = getenv("XDG_CONFIG_HOME")
   if not config or config == "" then
@@ -18,8 +119,9 @@ local function plugin_enabled()
   if not f then return true end -- Unreadable: keep the previous behavior.
   local text = f:read("a") or ""
   f:close()
-  if text == "" then return true end -- Mid-write; the next reload decides.
-  return text:find('"' .. PLUGIN_ID .. '"', 1, true) ~= nil
+  local shell = decode_json(text)
+  if shell == nil then return true end -- Mid-write or invalid; the next reload decides.
+  return enabled_in(shell)
 end
 
 local function bridge_marker_is_ours()
@@ -83,8 +185,10 @@ hl.dsp.focus = function(options)
 end
 
 -- Omarchy 4.6 gives every floating window a titlebar (omarchy-hyprland-titlebars).
--- Strip apps float, so the controller tags them and the bar stays off them. The
--- plugin reloads the config once loaded, so this pass finds it.
+-- Strip apps float, so the controller tags them and the bar stays off them.
+-- hyprbars doesn't re-check rules when tags change, so the controller also adds
+-- this rule again (backend.TITLEBAR_RULE) after tagging or untagging windows;
+-- that also covers a login where hyprbars loads after this file runs.
 if hl.plugin and hl.plugin.hyprbars then
   hl.window_rule({ match = { tag = "oma-edge" }, ["hyprbars:no_bar"] = true })
 end

@@ -127,6 +127,21 @@ assert(reload_bridge())
 write_file(shell_json, "")
 assert(reload_bridge())
 
+-- Same enabled-state rule as backend.plugin_enabled(): shared fixtures.
+local listing = assert(io.popen("ls tests/fixtures/shell"))
+local cases = 0
+for name in listing:lines() do
+  local f = assert(io.open("tests/fixtures/shell/" .. name, "r"))
+  write_file(shell_json, f:read("a"))
+  f:close()
+  local expected = name:sub(1, 9) == "enabled--"
+  assert(reload_bridge() == expected, name .. ": expected " .. (expected and "enabled" or "disabled"))
+  assert((read_file(marker) ~= nil) == expected, name .. ": marker")
+  cases = cases + 1
+end
+listing:close()
+assert(cases > 10)
+
 os.getenv = real_getenv
 os.execute("rm -rf '" .. tmp .. "'")
 print("Layout bridge: scoped column focus, live disable/re-enable, and ordinary focus fallbacks, enabled-state gate passed")

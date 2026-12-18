@@ -103,6 +103,12 @@ def validate(data):
     return result
 
 STRIP_TAG = 'oma-edge'
+# Omarchy's hyprbars checks window rules when a window opens, on config reload
+# and when a rule is added, but not when a window's tags change. Adding the
+# no_bar rule again after tagging or untagging makes it re-check open windows.
+# Guarded: the hyprbars: field is only valid while that plugin is loaded.
+TITLEBAR_RULE = ('if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ match = { tag = '
+                 + '"' + STRIP_TAG + '"' + ' }, ["hyprbars:no_bar"] = true }) end')
 
 def workspace_key(ws):
     # Hyprland 0.57 omits 'id' on special workspaces.
@@ -245,6 +251,9 @@ class Hypr:
             _, x, y = coords.split()
             method = 'resize' if name == 'resizewindowpixel' else 'move'
             fields = f'x={int(x)}, y={int(y)}, relative=false, window='+lua_string(window)
+        elif name == 'titlebarrule':
+            self.run('eval', TITLEBAR_RULE)
+            return
         else:
             raise ValueError('Unsupported window action')
         self.run('eval', 'hl.dispatch(hl.dsp.window.'+method+'({'+fields+'}))')
@@ -276,6 +285,8 @@ class Controller:
         self.save_result = None
         self.waiting = False
         self.mutations = 0
+        self.titlebars_stale = False
+        self.titlebars_checked = False
         self.monitors = []
         self.clients = []
         self.workspaces = []
@@ -350,6 +361,8 @@ class Controller:
     def dispatch(self, name, value):
         self.hypr.dispatch(name, value)
         self.mutations += 1
+        if name == 'tagwindow':
+            self.titlebars_stale = True
 
     def identity(self, c):
         return str(c.get('stableId', '')) + ':' + str(c['pid']) + ':' + c['class']
@@ -620,6 +633,15 @@ class Controller:
                     for (_, client), box in zip(matched, boxes):
                         self.apply_window(profile, client, box, monitor, active[profile['monitor']] is profile)
                 self.release_unused(used)
+                if not self.titlebars_checked:
+                    # Windows tagged by a previous service run may still show a
+                    # titlebar that hyprbars never re-checked.
+                    self.titlebars_checked = True
+                    if any(STRIP_TAG in c.get('tags', ()) for c in self.clients):
+                        self.titlebars_stale = True
+                if self.titlebars_stale:
+                    self.titlebars_stale = False
+                    self.dispatch('titlebarrule', '')
                 self.journal()
                 self.error = ''
                 if self.mutations != before:
@@ -921,16 +943,35 @@ def request(req):
             data += chunk
         return json.loads(data)
 
+PLUGIN_ID = 'io.github.dfrost90.edge-strip'
+
+def plugin_enabled(shell):
+    """Whether Omarchy's shell.json enables this plugin. bridge.lua uses the same rule.
+
+    Enabled means the ID is an entry (a string, or an object's "id") of the
+    top-level "plugins" list or of a section list under "bar.layout". Other
+    mentions of the ID, such as plugin settings, don't count. A file that isn't
+    a JSON object can't be judged, so it counts as enabled.
+    """
+    if not isinstance(shell, dict):
+        return True
+    def listed(entries):
+        return isinstance(entries, list) and any(
+            entry == PLUGIN_ID or (isinstance(entry, dict) and entry.get('id') == PLUGIN_ID)
+            for entry in entries)
+    if listed(shell.get('plugins')):
+        return True
+    bar = shell.get('bar')
+    layout = bar.get('layout') if isinstance(bar, dict) else None
+    return isinstance(layout, dict) and any(listed(section) for section in layout.values())
+
 def release_if_disabled():
     def enabled():
         try:
             shell = json.loads((CONFIG.parent/'shell.json').read_text())
         except (OSError, ValueError):
             return True  # Don't tear down a live strip during a partial write.
-        ident = 'io.github.dfrost90.edge-strip'
-        entries = shell.get('plugins', [])
-        entries += [entry for section in shell.get('bar', {}).get('layout', {}).values() for entry in section]
-        return any((entry if isinstance(entry, str) else entry.get('id')) == ident for entry in entries)
+        return plugin_enabled(shell)
 
     if enabled():
         return
