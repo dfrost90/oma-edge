@@ -75,10 +75,29 @@ Setup touches one file, and only when needed:
   so later starts change nothing.
 
 The loader only runs `bridge.lua` if the file exists, so removing the plugin
-folder can't break your Hyprland config. `bridge.lua` itself does not edit
-files; see [Configuration and recovery](#configuration-and-recovery) for what it
+folder can't break your Hyprland config. See
+[Configuration and recovery](#configuration-and-recovery) for what the bridge
 does at runtime. The setup code is `ensure_bridge()` in `install.py`, called by
 `backend.py daemon` when the service starts.
+
+### Disabling
+
+The bridge only runs while Omarchy has the plugin enabled:
+
+- `bridge.lua` first checks `~/.config/omarchy/shell.json` for the plugin ID.
+  If the plugin is disabled, it returns without registering any hook, so the
+  loader line in `hyprland.lua` does nothing.
+- `omarchy plugin disable io.github.dfrost90.edge-strip` stops the service,
+  which releases its windows and reloads Hyprland once. After that reload the
+  bridge's layout hook and focus wrapper are gone from the running session.
+- Enabling the plugin again starts the service, which reloads Hyprland once so
+  the bridge is back. Neither step edits `hyprland.lua`.
+
+While loaded, the bridge writes one runtime file,
+`$XDG_RUNTIME_DIR/omarchy-edge-strip-bridge`, holding the Hyprland session ID.
+It deletes it when it finds the plugin disabled, and the service uses it to
+tell whether the bridge is loaded. To remove the loader line too, use
+[the uninstall script](#configuration-and-recovery).
 
 Monitor rules, keybindings, your selected bar and its files are not modified.
 The plugin's own settings live in `~/.config/omarchy/edge-strip.json`.

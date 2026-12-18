@@ -80,14 +80,19 @@ class BridgeSetupTests(unittest.TestCase):
         self.calls = []
         self.errors = ''
         self.errors_before = ''
+        self.marker = self.config/'omarchy-edge-strip-bridge'
         def run(*args):
             self.calls.append(args)
+            if args == ('hyprctl', 'reload') and installer.BRIDGE_MARKER in self.hypr.read_text():
+                self.marker.write_text('session-1')  # bridge.lua loaded while enabled
             if args[1:] == ('configerrors',):
                 return self.errors if ('hyprctl', 'reload') in self.calls else self.errors_before
             return ''
         for patcher in (patch.multiple(installer, CFG=self.config, BACKUP=self.config/'backups', ORIGINALS={}),
                         patch.object(installer, 'run', side_effect=run),
-                        patch.object(installer, 'hyprland_version', return_value=(0, 56, 2))):
+                        patch.object(installer, 'hyprland_version', return_value=(0, 56, 2)),
+                        patch.dict(installer.os.environ, {'XDG_RUNTIME_DIR': str(self.config),
+                                                          'HYPRLAND_INSTANCE_SIGNATURE': 'session-1'})):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -139,6 +144,29 @@ class BridgeSetupTests(unittest.TestCase):
         self.hypr.unlink()
         self.assertIn('hyprland.lua', installer.ensure_bridge())
         self.assertEqual(self.calls, [])
+
+    def test_reenabling_reloads_once_when_bridge_was_skipped(self):
+        installer.ensure_bridge()
+        installer.ORIGINALS.clear()
+        self.marker.unlink()  # A reload while disabled skipped the bridge.
+        self.calls.clear()
+        self.assertEqual(installer.ensure_bridge(), '')
+        self.assertEqual(self.calls.count(('hyprctl', 'reload')), 1)
+        self.assertTrue(installer.bridge_active())
+        self.calls.clear()
+        self.assertEqual(installer.ensure_bridge(), '')
+        self.assertEqual(self.calls, [])
+
+    def test_marker_from_another_session_is_not_active(self):
+        self.marker.write_text('old-session')
+        self.assertFalse(installer.bridge_active())
+
+    def test_disable_reloads_only_when_bridge_is_loaded(self):
+        self.assertFalse(installer.unload_bridge())
+        self.assertEqual(self.calls, [])
+        self.marker.write_text('session-1')
+        self.assertTrue(installer.unload_bridge())
+        self.assertEqual(self.calls, [('hyprctl', 'reload')])
 
     def test_uninstall_pattern_removes_exactly_the_loader(self):
         installer.ensure_bridge()

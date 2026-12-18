@@ -32,6 +32,9 @@ def main():
     text = install.remove_bridge_loader(text)
     install.write(hypr, text)
     install.remove_legacy_bar_adapters()
+    marker = install.bridge_marker()
+    if marker is not None:
+        marker.unlink(missing_ok=True)
     install.run('hyprctl', 'reload')
     errors = install.run('hyprctl', 'configerrors').strip()
     if errors:

@@ -1,4 +1,16 @@
 local callback, dispatched
+-- Hermetic environment: a temporary config and runtime directory.
+local tmp = os.tmpname(); os.remove(tmp)
+assert(os.execute("mkdir -p '" .. tmp .. "/config/omarchy' '" .. tmp .. "/run'"))
+local env = {XDG_CONFIG_HOME = tmp .. "/config", XDG_RUNTIME_DIR = tmp .. "/run",
+             HYPRLAND_INSTANCE_SIGNATURE = "session-1", HOME = tmp}
+local real_getenv = os.getenv
+os.getenv = function(name) return env[name] end
+local function write_file(path, text) local f = assert(io.open(path, "w")); f:write(text); f:close() end
+local function read_file(path) local f = io.open(path, "r"); if not f then return nil end; local t = f:read("a"); f:close(); return t end
+local shell_json = tmp .. "/config/omarchy/shell.json"
+local marker = tmp .. "/run/omarchy-edge-strip-bridge"
+write_file(shell_json, '{"plugins":["io.github.dfrost90.edge-strip"]}')
 local window = { floating = false }
 local workspace = { tiled_layout = "scrolling" }
 local special
@@ -74,4 +86,47 @@ for _, options in ipairs({{direction="u"}, {direction="d"}, {window="class:foot"
   assert(type(action) == "table", "unrelated dispatchers must retain their type")
   expect_original(action)
 end
-print("Layout bridge: scoped column focus, live disable/re-enable, and ordinary focus fallbacks passed")
+
+-- Loading records this compositor session in the runtime marker.
+assert(read_file(marker) == "session-1")
+
+-- A later load with the plugin disabled registers nothing and clears the marker;
+-- the earlier layout hook (if the compositor kept it) goes silent.
+local function reload_bridge()
+  local registered = false
+  local on = hl.on
+  hl.on = function() registered = true end
+  local focus_before = hl.dsp.focus
+  dofile("bridge.lua")
+  local wrapped = hl.dsp.focus ~= focus_before
+  hl.on = on
+  hl.dsp.focus = focus_before
+  return registered or wrapped
+end
+write_file(shell_json, '{"plugins":["omarchy.bar"]}')
+assert(not reload_bridge(), "disabled plugin must not register hooks")
+assert(read_file(marker) == nil, "disabled plugin must clear the marker")
+dispatched = nil
+callback()
+assert(dispatched == nil, "layout hook must be silent once disabled")
+
+-- A marker from another compositor session doesn't count.
+write_file(shell_json, '{"plugins":["io.github.dfrost90.edge-strip"]}')
+assert(reload_bridge(), "enabled plugin registers hooks")
+assert(read_file(marker) == "session-1")
+callback()
+assert(dispatched.event == "edge-strip-layout")
+write_file(marker, "old-session")
+dispatched = nil
+callback()
+assert(dispatched == nil)
+
+-- An unreadable or mid-write shell.json keeps the bridge loaded.
+os.remove(shell_json)
+assert(reload_bridge())
+write_file(shell_json, "")
+assert(reload_bridge())
+
+os.getenv = real_getenv
+os.execute("rm -rf '" .. tmp .. "'")
+print("Layout bridge: scoped column focus, live disable/re-enable, and ordinary focus fallbacks, enabled-state gate passed")
