@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Strip apps keep Omarchy's floating titlebar off again after a disable,
+  enable or Hyprland reload. hyprbars only re-checks rules when a rule is
+  added, so the controller re-adds its no-titlebar rule after tagging or
+  untagging windows.
+- `bridge.lua` and the service now use the same rule to decide whether the
+  plugin is enabled: its ID must be an entry of `plugins` or a `bar.layout`
+  section in `shell.json`. A mention elsewhere, such as saved plugin settings,
+  no longer keeps the bridge loaded.
 - Disabling the plugin now stops the Hyprland bridge too. `bridge.lua` loads
   only while the plugin is enabled, and disabling reloads Hyprland once so the
   layout hook and focus wrapper are gone from the running session. Enabling

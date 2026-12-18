@@ -84,9 +84,12 @@ does at runtime. The setup code is `ensure_bridge()` in `install.py`, called by
 
 The bridge only runs while Omarchy has the plugin enabled:
 
-- `bridge.lua` first checks `~/.config/omarchy/shell.json` for the plugin ID.
-  If the plugin is disabled, it returns without registering any hook, so the
-  loader line in `hyprland.lua` does nothing.
+- `bridge.lua` first reads `~/.config/omarchy/shell.json`. The plugin counts
+  as enabled only when its ID is an entry of the top-level `plugins` list or of
+  a `bar.layout` section, the same rule the service uses
+  (`backend.plugin_enabled`). Other mentions of the ID, such as saved plugin
+  settings, don't count. If the plugin is disabled, the bridge returns without
+  registering any hook, so the loader line in `hyprland.lua` does nothing.
 - `omarchy plugin disable io.github.dfrost90.edge-strip` stops the service,
   which releases its windows and reloads Hyprland once. After that reload the
   bridge's layout hook and focus wrapper are gone from the running session.
