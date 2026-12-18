@@ -18,7 +18,11 @@ When its service starts, the plugin adds a two-line guarded loader for
 `bridge.lua` to `~/.config/hypr/hyprland.lua` if it isn't there yet, after
 backing the file up, and reloads Hyprland; a config error restores the original.
 `install.py` (source checkouts) makes the same change and links the checkout into
-the plugins folder. See README "What setup changes" for the exact scope. Upgrades remove legacy Oma Edge adapter blocks from user bar clones;
+the plugins folder. The bridge loads only while the plugin is enabled in
+`shell.json`; disabling the plugin reloads Hyprland so its hooks are dropped,
+without editing `hyprland.lua`. The bridge's only write is the runtime marker
+`$XDG_RUNTIME_DIR/omarchy-edge-strip-bridge`. See README "What setup changes"
+and "Disabling" for the exact scope. Upgrades remove legacy Oma Edge adapter blocks from user bar clones;
 new installs do not clone or patch bars. Uninstall reverses those integrations.
 The plugin does not make network requests, download code, install packages,
 request root access, collect analytics, or read application contents.

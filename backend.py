@@ -948,6 +948,12 @@ def release_if_disabled():
         if not enabled():
             controller = Controller()
             controller.cleanup()
+            # Drop bridge.lua's hooks from the running session as well.
+            try:
+                import install
+                install.unload_bridge()
+            except Exception as exc:
+                print(f'Could not unload the Oma Edge Hyprland bridge: {exc}', file=sys.stderr)
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'daemon':

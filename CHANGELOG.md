@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Disabling the plugin now stops the Hyprland bridge too. `bridge.lua` loads
+  only while the plugin is enabled, and disabling reloads Hyprland once so the
+  layout hook and focus wrapper are gone from the running session. Enabling
+  again brings them back. Neither edits `hyprland.lua`.
 - No separate setup step: the standard `omarchy plugin add ... --enable`
   install now works on its own. The service adds the Hyprland bridge loader to
   `hyprland.lua` when it starts (backed up, rolled back on a config error) and

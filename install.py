@@ -95,6 +95,34 @@ def add_bridge_loader(hypr):
     write(hypr, wanted + remove_bridge_loader(text))
     return True
 
+def bridge_marker():
+    runtime = os.environ.get('XDG_RUNTIME_DIR')
+    return Path(runtime)/'omarchy-edge-strip-bridge' if runtime else None
+
+def bridge_active():
+    """Whether bridge.lua loaded (plugin enabled) in this Hyprland session."""
+    marker = bridge_marker()
+    try:
+        return marker is not None and marker.read_text() == os.environ.get('HYPRLAND_INSTANCE_SIGNATURE', '')
+    except OSError:
+        return False
+
+def reload_without_new_errors():
+    # Only errors the reload introduced count; existing ones are the user's.
+    before = run('hyprctl', 'configerrors').strip()
+    run('hyprctl', 'reload')
+    errors = run('hyprctl', 'configerrors').strip()
+    if errors and errors != before:
+        raise RuntimeError(errors)
+
+def unload_bridge():
+    """After the plugin is disabled, reload Hyprland so bridge.lua's gate drops its hooks."""
+    marker = bridge_marker()
+    if marker is None or not marker.exists():
+        return False
+    run('hyprctl', 'reload')
+    return True
+
 def restore_originals():
     for path, original in reversed(list(ORIGINALS.items())):
         if original is None:
@@ -107,7 +135,8 @@ def ensure_bridge():
     """Load bridge.lua from the user's Hyprland config, as the service does on start.
 
     Changes only ~/.config/hypr/hyprland.lua (backed up first) and reloads Hyprland
-    when the loader was added or moved. A config error rolls the file back.
+    when the loader was added or moved, or when the bridge isn't loaded in this
+    session yet (after re-enabling). A config error rolls the file back.
     Returns an empty string, or a message explaining why the bridge isn't active.
     """
     hypr = CFG/'hypr/hyprland.lua'
@@ -118,13 +147,11 @@ def ensure_bridge():
         return 'Oma Edge needs Hyprland 0.56 or newer; this session runs ' + '.'.join(map(str, version)) + '.'
     try:
         if not add_bridge_loader(hypr):
-            return ''
-        # Only errors the loader introduced count; existing ones are the user's.
-        before = run('hyprctl', 'configerrors').strip()
-        run('hyprctl', 'reload')
-        errors = run('hyprctl', 'configerrors').strip()
-        if errors and errors != before:
-            raise RuntimeError(errors)
+            if bridge_marker() is None or bridge_active():
+                return ''
+            # Loader present but the bridge was skipped while the plugin was
+            # disabled: reload once so it loads now that the service runs.
+        reload_without_new_errors()
     except (Exception, SystemExit) as exc:
         changed = bool(ORIGINALS)
         restore_originals()
@@ -134,7 +161,8 @@ def ensure_bridge():
             except (OSError, subprocess.SubprocessError):
                 pass
         return 'Could not set up the Oma Edge Hyprland bridge; hyprland.lua was left unchanged: ' + str(exc)
-    print('Added the Oma Edge bridge loader to', hypr, '- backup in', BACKUP)
+    if ORIGINALS:
+        print('Added the Oma Edge bridge loader to', hypr, '- backup in', BACKUP)
     return ''
 
 MIN_HYPRLAND = (0, 56)  # Lua configuration with typed dispatchers.
