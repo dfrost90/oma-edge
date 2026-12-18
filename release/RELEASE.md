@@ -35,14 +35,10 @@ request reads remain synchronous.
 
 Existing profiles require no migration. Include `ProfileModel.js` when updating
 the plugin; it is included alongside `WindowPicker.qml` and `KeyboardSearch.qml`
-in the release archive. Manual setup remains required:
-
-```bash
-python3 "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.dfrost90.edge-strip/install.py" --check
-python3 "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.dfrost90.edge-strip/install.py"
-```
-
-The installer backs up changed user configuration and rolls it back on failure.
-No root access, package downloads or network access are required by the installer.
+in the release archive. No separate setup step is needed: the service adds or
+updates the Hyprland bridge loader when it starts, backing up `hyprland.lua` and
+rolling back on a config error. Users upgrading from the old bar adapter can
+still run `install.py` once to remove legacy adapter blocks from bar clones.
+No root access, package downloads or network access are required.
 Marketplace verification must target the final full commit SHA for this release;
 it does not cover later upstream changes or replace a security audit.
