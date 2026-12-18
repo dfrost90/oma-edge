@@ -42,26 +42,46 @@ support works with the standard Omarchy bar without a clone.
 Other horizontal bars on the normal Top layer also use this mechanism; bars
 that reserve space on the Overlay layer may behave differently.
 
-## Installation (manual setup required)
-
-Add the public repository:
+## Installation
 
 ```bash
 omarchy plugin add https://github.com/dfrost90/oma-edge --enable
 ```
 
-After adding the plugin,
-run the explicit setup step below. Enabling the plugin alone does **not** edit
-Hyprland configuration:
+That is the whole installation. When the plugin's service starts, it sets up
+the Hyprland bridge it needs (see [What setup changes](#what-setup-changes)) and
+reloads Hyprland once. No separate setup command, root access, package
+downloads, or network access are needed.
 
-```bash
-python3 "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.dfrost90.edge-strip/install.py" --check
-python3 "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.dfrost90.edge-strip/install.py"
-```
+If setup can't complete, for example on Hyprland older than 0.56 or without
+`~/.config/hypr/hyprland.lua`, nothing is changed and the panel shows the reason.
 
-The setup command installs a layout-event hook in your user Hyprland configuration
-as described below. Review those changes before running it. No root access,
-package downloads, or network access are needed by the plugin.
+### What setup changes
+
+Setup touches one file, and only when needed:
+
+- **`~/.config/hypr/hyprland.lua`**: two lines are added at the top, a comment
+  marker and a guarded loader for this plugin's `bridge.lua`:
+
+  ```lua
+  -- Edge Strip monitor bridge (must precede monitor configuration)
+  do local f = io.open([[~/.config/omarchy/plugins/io.github.dfrost90.edge-strip/bridge.lua]], "r"); if f then f:close(); dofile([[…same path…]]) end end
+  ```
+
+  (written with your full home path). The file is backed up first to
+  `~/.config/omarchy/edge-strip-backups/<timestamp>/hypr/hyprland.lua`, then
+  Hyprland is reloaded. If Hyprland reports a config error, the original file is
+  restored and reloaded. A loader that is already present is left where it is,
+  so later starts change nothing.
+
+The loader only runs `bridge.lua` if the file exists, so removing the plugin
+folder can't break your Hyprland config. `bridge.lua` itself does not edit
+files; see [Configuration and recovery](#configuration-and-recovery) for what it
+does at runtime. The setup code is `ensure_bridge()` in `install.py`, called by
+`backend.py daemon` when the service starts.
+
+Monitor rules, keybindings, your selected bar and its files are not modified.
+The plugin's own settings live in `~/.config/omarchy/edge-strip.json`.
 
 ### Install from a source checkout
 
@@ -70,19 +90,16 @@ python3 install.py --check
 python3 install.py
 ```
 
-The installer links this checkout into
-`~/.config/omarchy/plugins/io.github.dfrost90.edge-strip`, installs a guarded
-layout-event bridge loader at the beginning of `~/.config/hypr/hyprland.lua`, enables the
-plugin, and restarts the shell. Keep the checkout in place while using it.
-Running the installer from a plugin already checked out at that destination
-also works.
+This links the checkout into
+`~/.config/omarchy/plugins/io.github.dfrost90.edge-strip`, adds the same bridge
+loader, enables the plugin, and restarts the shell. Keep the checkout in place
+while using it. Running it in a plugin already checked out at that destination
+also works, but isn't required.
 
-The installer keeps your selected bar and does not clone or patch it. Oma Edge's
+The plugin keeps your selected bar and does not clone or patch it. Oma Edge's
 service owns transparent, input-transparent side surfaces that reserve space
 for app windows after Hyprland places the normal top-layer bar. The bar retains
 its full width and its normal service access, including for plugins like OmaChat.
-Setup checks for Hyprland 0.56 or newer, preflights requirements and restores changed configuration if a later step
-fails. Backups are kept under `~/.config/omarchy/edge-strip-backups/<timestamp>/`.
 
 ## Upgrading from the bar adapter
 
@@ -195,10 +212,14 @@ windows. For complete integration removal:
 python3 uninstall.py
 ```
 
-This disables the plugin, removes its Lua loader and any legacy bar adapters, and reloads
-Hyprland/the shell. It keeps the checkout, profiles, backups, and your local bar
-clone. Afterwards, `omarchy plugin remove io.github.dfrost90.edge-strip` is
-optional. Use the uninstall script before deleting the source.
+This disables the plugin, removes its two-line Lua loader from
+`hyprland.lua` and any legacy bar adapters, and reloads Hyprland/the shell. It
+keeps the checkout, profiles, backups, and your local bar clone. Afterwards,
+`omarchy plugin remove io.github.dfrost90.edge-strip` is optional.
+
+If you remove the plugin without running the uninstall script first, the loader
+stays in `hyprland.lua` but does nothing because `bridge.lua` is gone. You can
+delete the two lines marked `-- Edge Strip monitor bridge` by hand.
 
 ## Limits
 

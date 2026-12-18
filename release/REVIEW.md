@@ -37,4 +37,4 @@
 - Reservation surfaces are tested with the standard horizontal Omarchy bar.
   Third-party bars that reserve space on the Overlay layer may behave differently.
 - Floating slots are reconciled on events, not locked against manual dragging.
-- The marketplace must flag manual setup. Publication and submission status are tracked in the GitHub repository and marketplace issue.
+- No manual setup: the service sets up the Hyprland bridge on start. Publication and submission status are tracked in the GitHub repository and marketplace issue.

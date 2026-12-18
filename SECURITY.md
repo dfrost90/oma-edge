@@ -14,8 +14,11 @@ keeps saved window titles out of process listings. The legacy CLI JSON argument
 form remains available for non-sensitive requests such as status; use
 `python3 backend.py request-stdin` for payloads containing private data.
 
-Explicit installation edits user Hyprland configuration, with backups and failure
-rollback. Upgrades remove legacy Oma Edge adapter blocks from user bar clones;
+When its service starts, the plugin adds a two-line guarded loader for
+`bridge.lua` to `~/.config/hypr/hyprland.lua` if it isn't there yet, after
+backing the file up, and reloads Hyprland; a config error restores the original.
+`install.py` (source checkouts) makes the same change and links the checkout into
+the plugins folder. See README "What setup changes" for the exact scope. Upgrades remove legacy Oma Edge adapter blocks from user bar clones;
 new installs do not clone or patch bars. Uninstall reverses those integrations.
 The plugin does not make network requests, download code, install packages,
 request root access, collect analytics, or read application contents.

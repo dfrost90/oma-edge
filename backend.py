@@ -806,6 +806,16 @@ def daemon():
     signal.signal(signal.SIGTERM, stopping)
     signal.signal(signal.SIGINT, stopping)
     controller = Controller()
+    # The standard `omarchy plugin add --enable` path runs only this service, so
+    # set up the Hyprland bridge here instead of requiring a separate install step.
+    try:
+        import install
+        bridge_problem = install.ensure_bridge()
+    except Exception as exc:
+        bridge_problem = f'Could not set up the Oma Edge Hyprland bridge: {exc}'
+    if bridge_problem:
+        print(bridge_problem, file=sys.stderr)
+        controller.notice = controller.notice or bridge_problem
     events = None
     pending = time.monotonic()
     deferred = None

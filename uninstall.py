@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Release managed windows and remove Edge Strip's integration, keeping settings."""
 import json
-import re
 from pathlib import Path
 
 import backend
@@ -30,7 +29,7 @@ def main():
     install.run('omarchy', 'plugin', 'disable', install.ID)
     hypr = install.CFG/'hypr/hyprland.lua'
     text = hypr.read_text()
-    text = re.sub(r'-- Edge Strip monitor bridge \(must precede monitor configuration\)\n[^\n]+\n\n?', '', text)
+    text = install.remove_bridge_loader(text)
     install.write(hypr, text)
     install.remove_legacy_bar_adapters()
     install.run('hyprctl', 'reload')

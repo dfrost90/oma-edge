@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Install Oma Edge without replacing or modifying the active bar."""
+"""Set up Oma Edge's Hyprland bridge without replacing or modifying the active bar.
+
+The plugin's service runs ensure_bridge() itself when it starts, so the standard
+`omarchy plugin add ... --enable` installation needs no extra step. Running this
+script by hand is only needed for a source checkout outside the plugins folder.
+Its scope is limited to the files listed in README.md under "What setup changes".
+"""
 import argparse
 import datetime
 import json
@@ -52,6 +58,84 @@ def remove_legacy_bar_adapters():
         clean = remove_bar_adapter(text)
         if clean != text:
             write(path, clean)
+
+BRIDGE_MARKER = '-- Edge Strip monitor bridge (must precede monitor configuration)'
+BRIDGE_BLOCK = re.compile(re.escape(BRIDGE_MARKER) + r'\n[^\n]*\n\n?')
+
+def bridge_path():
+    """bridge.lua through the plugins-folder path when that is where we live."""
+    target = CFG/'omarchy/plugins'/ID
+    try:
+        linked = target.resolve() == ROOT
+    except OSError:
+        linked = False
+    return (target if linked else ROOT)/'bridge.lua'
+
+def bridge_loader(path):
+    # Lua long strings avoid shell/string interpolation of the path. The loader
+    # is guarded, so it does nothing if the plugin folder is later removed.
+    bridge = str(path)
+    if ']]' in bridge:
+        raise SystemExit('Unsupported path')
+    return (BRIDGE_MARKER + '\ndo local f = io.open([[' + bridge + ']], "r"); '
+            'if f then f:close(); dofile([[' + bridge + ']]) end end\n\n')
+
+def remove_bridge_loader(text):
+    return BRIDGE_BLOCK.sub('', text)
+
+def add_bridge_loader(hypr):
+    """Put the bridge loader first in hyprland.lua. Returns True if the file changed.
+
+    A current loader is left where it is, so a user who moved it keeps that order.
+    """
+    text = hypr.read_text()
+    wanted = bridge_loader(bridge_path())
+    if wanted.rstrip('\n') + '\n' in text:
+        return False
+    write(hypr, wanted + remove_bridge_loader(text))
+    return True
+
+def restore_originals():
+    for path, original in reversed(list(ORIGINALS.items())):
+        if original is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_bytes(original)
+    ORIGINALS.clear()
+
+def ensure_bridge():
+    """Load bridge.lua from the user's Hyprland config, as the service does on start.
+
+    Changes only ~/.config/hypr/hyprland.lua (backed up first) and reloads Hyprland
+    when the loader was added or moved. A config error rolls the file back.
+    Returns an empty string, or a message explaining why the bridge isn't active.
+    """
+    hypr = CFG/'hypr/hyprland.lua'
+    if not hypr.is_file():
+        return 'Oma Edge needs Hyprland Lua configuration (~/.config/hypr/hyprland.lua).'
+    version = hyprland_version()
+    if version is not None and version[:2] < MIN_HYPRLAND:
+        return 'Oma Edge needs Hyprland 0.56 or newer; this session runs ' + '.'.join(map(str, version)) + '.'
+    try:
+        if not add_bridge_loader(hypr):
+            return ''
+        # Only errors the loader introduced count; existing ones are the user's.
+        before = run('hyprctl', 'configerrors').strip()
+        run('hyprctl', 'reload')
+        errors = run('hyprctl', 'configerrors').strip()
+        if errors and errors != before:
+            raise RuntimeError(errors)
+    except (Exception, SystemExit) as exc:
+        changed = bool(ORIGINALS)
+        restore_originals()
+        if changed:
+            try:
+                run('hyprctl', 'reload')
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return 'Could not set up the Oma Edge Hyprland bridge; hyprland.lua was left unchanged: ' + str(exc)
+    print('Added the Oma Edge bridge loader to', hypr, '- backup in', BACKUP)
+    return ''
 
 MIN_HYPRLAND = (0, 56)  # Lua configuration with typed dispatchers.
 
@@ -107,14 +191,7 @@ def main():
         raise SystemExit(f'{target} already exists; refusing to overwrite another installation')
     if not target.exists():
         target.symlink_to(ROOT, target_is_directory=True)
-    marker = '-- Edge Strip monitor bridge (must precede monitor configuration)'
-    text = hypr.read_text()
-    if marker not in text:
-        # Lua long strings avoid shell/string interpolation of the path.
-        bridge = str(target/'bridge.lua')
-        if ']]' in bridge:
-            raise SystemExit('Unsupported path')
-        write(hypr, marker+'\ndo local f = io.open([['+bridge+']], "r"); if f then f:close(); dofile([['+bridge+']]) end end\n\n'+text)
+    add_bridge_loader(hypr)
     run('hyprctl', 'reload')
     errors = run('hyprctl', 'configerrors').strip()
     if errors: raise SystemExit(errors)
@@ -131,14 +208,11 @@ def install_safely():
     except (Exception, SystemExit) as exc:
         if isinstance(exc, SystemExit) and exc.code in (None, 0):
             raise
-        for path, original in reversed(list(ORIGINALS.items())):
-            if original is None:
-                path.unlink(missing_ok=True)
-            else:
-                path.write_bytes(original)
+        restored = bool(ORIGINALS)
+        restore_originals()
         if created_link and target.is_symlink() and target.resolve() == ROOT:
             target.unlink()
-        if ORIGINALS:
+        if restored:
             # Reload restored integration files and the prior bar selection.
             for command in (('hyprctl', 'reload'), ('omarchy', 'restart', 'shell')):
                 try:
