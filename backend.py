@@ -581,6 +581,9 @@ class Controller:
             key = (address, identity, width)
             previous = self.size_requests.get(key)
             if previous is None or previous[0] != height:
+                # A newer size replaces older requests: a window that grew to the
+                # new width is not refusing the old, narrower one.
+                self.size_requests = {k: v for k, v in self.size_requests.items() if k[0] != address}
                 self.size_requests[key] = (height, time.monotonic())
                 self.settle_at = time.monotonic() + .2
             self.dispatch('resizewindowpixel', f'exact {width} {height},{target}')

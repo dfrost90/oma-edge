@@ -27,6 +27,7 @@ Ui.Panel {
     property string requestResult: ""
     property var request: null
     property var undoStack: []
+    property real wheelRemainder: 0  // Touchpads scroll in fractions of a wheel notch.
     readonly property string backend: decodeURIComponent(Qt.resolvedUrl("backend.py").toString().replace("file://", ""))
     readonly property var monitors: snapshot.monitors || []
     readonly property var windows: (snapshot.clients || []).filter(function(c) {
@@ -112,6 +113,21 @@ Ui.Panel {
         var next = clone(draft)
         next[key] = value
         change(next)
+    }
+    // Strip width in whole percent, 10–45: one wheel notch or arrow key is 1%.
+    function stepWidth(steps) {
+        if (!draft) return
+        var width = Math.max(10, Math.min(45, draft.width + steps))
+        if (width !== draft.width) edit("width", width)
+    }
+    // Scrolling up widens the strip.
+    function scrollWidth(delta) {
+        if (Math.sign(delta) !== Math.sign(wheelRemainder)) wheelRemainder = 0
+        wheelRemainder += delta
+        var steps = Math.trunc(wheelRemainder / 120)
+        if (!steps) return
+        wheelRemainder -= steps * 120
+        stepWidth(steps)
     }
     function chooseWorkspace(value) {
         if (!draft) return
@@ -504,25 +520,11 @@ Ui.Panel {
                                     Action { text: "Left"; selected: root.draft !== null && root.draft.side === "left"; onClicked: if (!selected) root.edit("side", "left") }
                                     Action { text: "Right"; selected: root.draft !== null && root.draft.side === "right"; onClicked: if (!selected) root.edit("side", "right") }
                                 }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Ui.CursorSurface {
-                                        Layout.fillWidth: true
-                                        implicitHeight: widthSlider.implicitHeight + Style.space(12)
-                                        activeFocusOnTab: true
-                                        hasCursor: activeFocus
-                                        Keys.onLeftPressed: root.edit("width", Math.max(10, root.draft.width - 1))
-                                        Keys.onRightPressed: root.edit("width", Math.min(45, root.draft.width + 1))
-                                        Ui.PanelSlider {
-                                            id: widthSlider
-                                            anchors.fill: parent
-                                            anchors.margins: Style.space(6)
-                                            bar: root.bar
-                                            minimum: 10; maximum: 45; step: 1; integer: true
-                                            value: root.draft ? root.draft.width : 20
-                                            onMoved: function(value) { root.edit("width", Math.round(value)) }
-                                        }
-                                    }
+                                Item { Layout.fillWidth: true }
+                                Caption {
+                                    text: "Width " + (root.draft ? root.draft.width : 20) + "%"
+                                    font.pixelSize: Style.font.bodySmall
+                                    opacity: 0.65
                                 }
                             }
                             Ui.BorderSurface {
@@ -530,17 +532,29 @@ Ui.Panel {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: Style.space(84)
                                 color: "transparent"
-                                borderSpec: Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
+                                borderSpec: Border.controlSpec(activeFocus ? "focus" : "normal", Commons.Color.foreground, Commons.Color.accent)
                                 radius: Style.cornerRadius
                                 readonly property real stripWidth: (width - Style.space(12)) * (root.draft ? root.draft.width / 100 : 0.2)
                                 readonly property bool onLeft: root.draft && root.draft.side === "left"
-                                // Click either half of the preview to move the strip there.
+                                activeFocusOnTab: true
+                                Accessible.name: "Strip width, scroll or use arrow keys to resize"
+                                Keys.onLeftPressed: root.stepWidth(-1)
+                                Keys.onRightPressed: root.stepWidth(1)
+                                Keys.onUpPressed: root.stepWidth(1)
+                                Keys.onDownPressed: root.stepWidth(-1)
+                                // Click either half of the preview to move the strip there;
+                                // scroll over it to resize the strip.
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: function(mouse) {
                                         var side = mouse.x < preview.width / 2 ? "left" : "right"
                                         if (root.draft && root.draft.side !== side) root.edit("side", side)
+                                    }
+                                    onWheel: function(wheel) {
+                                        var delta = wheel.angleDelta.y || -wheel.angleDelta.x
+                                        root.scrollWidth(wheel.inverted ? -delta : delta)
+                                        wheel.accepted = true
                                     }
                                 }
                                 Rectangle {
@@ -557,7 +571,7 @@ Ui.Panel {
                                     height: preview.height - Style.space(24)
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
-                                    text: "Layout · " + (100 - (root.draft ? root.draft.width : 20)) + "%"
+                                    text: "Layout · " + (100 - (root.draft ? root.draft.width : 20)) + "%\nScroll to resize"
                                     font.pixelSize: Style.font.caption
                                     opacity: 0.65
                                 }

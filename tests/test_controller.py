@@ -374,6 +374,29 @@ class MinimumWidthTests(unittest.TestCase):
         self.assertEqual(self.controller.minimum_widths, {})
         self.assertEqual(self.hypr.monitors[0]['reserved'], [0,30,307,0])
 
+    def test_widening_quickly_does_not_lock_the_strip_wide(self):
+        # Dragging or scrolling the width up resizes the window again within two
+        # seconds. The window then matches the new width, which is larger than the
+        # earlier request, but that is not an app minimum: the strip must shrink again.
+        self.hypr.monitors = [monitor(width=1920, height=1080, scale=1, reserved=[0,30,0,0])]
+        self.hypr.clients = [client('chat', 1)]
+        config = {'version':1, 'enabled':True,
+                  'profiles':[profile(slots=[{'id':'chat','class':'chat','weight':1}])]}
+        def resize(width, at):
+            config['profiles'][0]['width'] = width
+            with patch.object(e.time, 'monotonic', return_value=at):
+                self.controller.config = e.validate(copy.deepcopy(config))
+                self.controller.reconcile()
+            box = [a for a in self.hypr.actions if a[0] == 'resizewindowpixel'][-1][1]
+            self.hypr.clients[0]['size'] = [int(n) for n in box.split(',')[0].split()[1:3]]
+        resize(20, 10)
+        resize(30, 10.4)
+        with patch.object(e.time, 'monotonic', return_value=10.6):
+            self.controller.reconcile()
+        self.assertEqual(self.controller.minimum_widths, {})
+        resize(20, 11)
+        self.assertEqual(self.hypr.monitors[0]['reserved'], [0,30,384,0])
+
     def test_impossible_width_reports_error(self):
         with self.assertRaisesRegex(ValueError, 'minimum width'):
             e.geometry(monitor(width=1920, height=1080, scale=1.25), profile(),
