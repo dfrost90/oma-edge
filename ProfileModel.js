@@ -155,10 +155,13 @@ function workspaceChoices(block, workspaces, extras) {
 }
 
 // appName maps a window class to a friendly name (the desktop entry's Name).
-function slotLabel(slot, appName) {
+// A slot is named by its app (Telegram, Discord). The window title is added only
+// when another slot in the list has the same app, e.g. two terminals.
+function slotLabel(slot, appName, slots) {
     var app = slot.class && typeof appName === "function" ? appName(slot.class) || slot.class : slot.class
+    var shared = (slots || []).some(function(other) { return other !== slot && other.class === slot.class })
     var label = slot.label && slot.label !== slot.class ? slot.label : app
-    return app && label !== app ? app + " · " + label : label
+    return app && shared && label !== app ? app + " · " + label : app || label
 }
 
 // Open windows that are not already in this profile or another strip.

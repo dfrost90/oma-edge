@@ -129,6 +129,26 @@ Ui.Panel {
         wheelRemainder -= steps * 120
         stepWidth(steps)
     }
+    // Smallest width the draft's apps accept, in percent, or 0 when they fit any width.
+    function appMinimum() {
+        var minimums = snapshot.minimums || {}
+        var need = 0
+        ;(draft ? draft.slots : []).forEach(function(slot) {
+            var ids = slot.sourceIds ? Object.keys(slot.sourceIds).map(function(k) { return slot.sourceIds[k] }) : [slot.id]
+            ids.forEach(function(id) { need = Math.max(need, minimums[id] || 0) })
+        })
+        return need
+    }
+    // What the width hint says: the setting, its limits, and when apps keep the strip wider.
+    function widthHint() {
+        var width = draft ? draft.width : 20
+        var need = appMinimum()
+        var text = "Scroll preview to resize · " + width + "%"
+        if (need > width) return text + ", apps need " + need + "%"
+        if (width <= 10) return text + " (smallest)"
+        if (width >= 45) return text + " (largest)"
+        return text
+    }
     function chooseWorkspace(value) {
         if (!draft) return
         try {
@@ -523,7 +543,7 @@ Ui.Panel {
                                 // The strip is resized by scrolling over the preview below.
                                 Caption {
                                     Layout.fillWidth: true
-                                    text: "Scroll preview to resize · " + (root.draft ? root.draft.width : 20) + "%"
+                                    text: root.widthHint()
                                     font.pixelSize: Style.font.bodySmall
                                     opacity: 0.65
                                     elide: Text.ElideRight
@@ -537,7 +557,9 @@ Ui.Panel {
                                 color: "transparent"
                                 borderSpec: Border.controlSpec(activeFocus ? "focus" : "normal", Commons.Color.foreground, Commons.Color.accent)
                                 radius: Style.cornerRadius
-                                readonly property real stripWidth: (width - Style.space(12)) * (root.draft ? root.draft.width / 100 : 0.2)
+                                // Drawn at the width on screen: apps can keep the strip wider than the setting.
+                                readonly property real shownWidth: Math.max(root.draft ? root.draft.width : 20, root.appMinimum())
+                                readonly property real stripWidth: (width - Style.space(12)) * shownWidth / 100
                                 readonly property bool onLeft: root.draft && root.draft.side === "left"
                                 activeFocusOnTab: true
                                 Accessible.name: "Strip width, scroll or use arrow keys to resize"
@@ -574,7 +596,7 @@ Ui.Panel {
                                     height: preview.height - Style.space(24)
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
-                                    text: "Layout · " + (100 - (root.draft ? root.draft.width : 20)) + "%"
+                                    text: "Layout · " + (100 - preview.shownWidth) + "%"
                                     font.pixelSize: Style.font.caption
                                     opacity: 0.65
                                 }
@@ -611,7 +633,7 @@ Ui.Panel {
                                     required property int index
                                     Layout.fillWidth: true
                                     spacing: Style.spacing.controlGap
-                                    Caption { text: ProfileModel.slotLabel(modelData, root.appName); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                                    Caption { text: ProfileModel.slotLabel(modelData, root.appName, root.draft ? root.draft.slots : []); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                                     Ui.Dropdown {
                                         showLabel: false
                                         Layout.preferredWidth: Style.space(70)

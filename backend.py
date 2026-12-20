@@ -674,6 +674,24 @@ class Controller:
             self.save_result = {'ok': True}
         self.pending_save = None
 
+    def minimum_percents(self):
+        """Smallest strip width, in whole percent of the monitor, that each slot's
+        window accepts, for slots whose app refused a narrower strip."""
+        monitors = {m['name']: m for m in self.monitors}
+        clients = {c['address']: c for c in self.clients}
+        outer = (self.gaps or DEFAULT_GAPS)[0]
+        result = {}
+        for p in self.config['profiles']:
+            monitor = monitors.get(p['monitor'])
+            if not monitor:
+                continue
+            for slot in p['slots']:
+                client = clients.get(self.bindings.get(slot['id']))
+                pixels = client and self.minimum_widths.get((client['address'], self.identity(client)))
+                if pixels:
+                    result[slot['id']] = math.ceil((pixels + 2*outer) * 100 / logical_size(monitor)[0])
+        return result
+
     def publish(self):
         bars = {}
         for m in self.monitors:
@@ -681,7 +699,7 @@ class Controller:
             bars[m['name']] = {'left': left, 'right': right}
         state = {'config': self.config, 'monitors': self.monitors, 'clients': self.clients,
                  'workspaces': self.workspaces, 'bars': bars, 'error': self.config_error or self.error or self.monitor_message() or self.notice,
-                 'bindings': self.bindings}
+                 'bindings': self.bindings, 'minimums': self.minimum_percents()}
         if state != self.last_state:
             atomic_json(RUNTIME/'state.json', state)
             self.last_state = copy.deepcopy(state)
