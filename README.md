@@ -150,7 +150,10 @@ something. Use the profile menu to edit another profile.
    on that monitor can't be added until you remove it there.
 2. Choose **L** or **R** for the left or right side (or click that side of the
    preview), then scroll over the preview to set the width: up widens the
-   strip, 1% per notch.
+   strip, 1% per notch, from 10% to 45% of the monitor. Some apps refuse to get
+   narrower than their own minimum width. The strip then stays wide enough for
+   them, the preview shows the width actually used, and the hint says so, for
+   example "15%, apps need 23%".
 3. Pick open windows with **Add an open window**. Windows that are already in a
    strip aren't listed. Reorder with the arrows and set height shares: a 1:2 pair
    gives the second app twice the height of the first.
@@ -260,7 +263,8 @@ delete the two lines marked `-- Edge Strip monitor bridge` by hand.
 - App minimum heights are detected after resizing; other tiles share the remaining
   space while retaining gaps. If minimum heights cannot fit, use fewer slots or a
   taller monitor. Apps may also enforce a minimum width; the strip expands automatically after
-  the app acknowledges its requested size. The saved percentage stays unchanged.
+  the app acknowledges its requested size, and the panel shows the width the apps
+  need. The saved percentage stays unchanged.
   Width constraints are remembered for the lifetime of that window; reopening
   the app lets the controller detect a changed minimum.
 - Geometry covers scale, rotation and monitor offsets in tests. Physical

@@ -344,6 +344,14 @@ class MinimumWidthTests(unittest.TestCase):
                 self.controller.minimum_widths.clear()
                 self.controller.size_requests.clear()
 
+    def test_state_reports_app_minimum_as_percent_for_the_panel(self):
+        self.configure()
+        self.assertEqual(self.controller.publish()['minimums'], {})
+        with patch.object(e.time, 'monotonic', return_value=10.21):
+            self.controller.reconcile()
+        # 323px window + 12px margins on each side of a 1536px-wide logical monitor.
+        self.assertEqual(self.controller.publish()['minimums'], {'chat': 23})
+
     def test_close_restores_preferred_width_and_reused_identity_is_not_constrained(self):
         self.configure()
         with patch.object(e.time, 'monotonic', return_value=10.21):

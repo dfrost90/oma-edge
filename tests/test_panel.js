@@ -6,7 +6,7 @@ const ProfileModel = require('../ProfileModel.js');
 const qml = fs.readFileSync(__dirname + '/../Panel.qml', 'utf8');
 
 const FUNCTIONS = ['selectProfile','currentWorkspace','openCurrent','customizeHere','baseConfig','change','edit',
-  'stepWidth','scrollWidth','chooseWorkspace','windowKey','addWindow','slotAction','setWeight','submit','apply','removeProfile',
+  'stepWidth','scrollWidth','appMinimum','widthHint','chooseWorkspace','windowKey','addWindow','slotAction','setWeight','submit','apply','removeProfile',
   'setEnabled','undo','reselect','finishRequest','readState'];
 
 function panel(config, snapshot) {
@@ -275,3 +275,20 @@ assert.equal(c.draft.width, 10);
 c.stepWidth(-1);
 assert.equal(c.draft.width, 10);
 console.log('Scroll resizing passed');
+
+// The hint shows the limits and when an app keeps the strip wider than the setting.
+c = panel(empty(), {monitors:[monitorOn(1)]});
+c.openCurrent();
+assert.equal(c.widthHint(), 'Scroll preview to resize · 20%');
+c.stepWidth(-20);
+assert.equal(c.widthHint(), 'Scroll preview to resize · 10% (smallest)');
+c.stepWidth(50);
+assert.equal(c.widthHint(), 'Scroll preview to resize · 45% (largest)');
+c.stepWidth(-30);
+c.draft.slots = [{id:'a', sourceIds:{'1':'a', '2':'b'}}];
+c.snapshot.minimums = {b: 23};
+assert.equal(c.appMinimum(), 23);
+assert.equal(c.widthHint(), 'Scroll preview to resize · 15%, apps need 23%');
+c.stepWidth(10);
+assert.equal(c.widthHint(), 'Scroll preview to resize · 25%');
+console.log('Width hint passed');
