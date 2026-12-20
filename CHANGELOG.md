@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The width slider is gone: scroll over the layout preview to resize the strip
+  (1% per notch, 10–45%), or focus the preview and use the arrow keys. The
+  hint "Scroll preview to resize" and the current width sit where the slider
+  was, and the side buttons are now **L** and **R**.
+- Widening the strip and then narrowing it again within two seconds no longer
+  locks it at the wider size. The service mistook the window following the
+  newer, wider resize for an app minimum width and kept it for the window's
+  lifetime.
 - Strip apps keep Omarchy's floating titlebar off again after a disable,
   enable or Hyprland reload. hyprbars only re-checks rules when a rule is
   added, so the controller re-adds its no-titlebar rule after tagging or

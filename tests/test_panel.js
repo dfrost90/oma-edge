@@ -6,12 +6,12 @@ const ProfileModel = require('../ProfileModel.js');
 const qml = fs.readFileSync(__dirname + '/../Panel.qml', 'utf8');
 
 const FUNCTIONS = ['selectProfile','currentWorkspace','openCurrent','customizeHere','baseConfig','change','edit',
-  'chooseWorkspace','windowKey','addWindow','slotAction','setWeight','submit','apply','removeProfile',
+  'stepWidth','scrollWidth','chooseWorkspace','windowKey','addWindow','slotAction','setWeight','submit','apply','removeProfile',
   'setEnabled','undo','reselect','finishRequest','readState'];
 
 function panel(config, snapshot) {
   const context = {config, draft:null, savedDraft:null, profileIndex:-1, dirty:false, message:'',
-                   openPending:false, request:null, undoStack:[], requests:[], snapshot: snapshot || {}};
+                   openPending:false, request:null, undoStack:[], wheelRemainder:0, requests:[], snapshot: snapshot || {}};
   context.root = context;
   context.ProfileModel = ProfileModel;
   context.clone = ProfileModel.clone;
@@ -253,3 +253,25 @@ assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Telegr
 assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Saved Messages'}, appName), 'Telegram · Saved Messages');
 assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'org.telegram.desktop'}, appName), 'Telegram');
 assert.equal(ProfileModel.slotLabel({class:'kitty', label:'Nvim'}, appName), 'kitty · Nvim');
+
+// Scrolling over the preview resizes the strip: one wheel notch is 1%, within 10-45%.
+c = panel(empty(), {monitors:[monitorOn(1)]});
+c.openCurrent();
+c.scrollWidth(120);
+assert.equal(c.draft.width, 21);
+c.scrollWidth(-360);
+assert.equal(c.draft.width, 18);
+// Touchpad deltas add up to a notch; reversing direction starts over.
+c.scrollWidth(60); c.scrollWidth(50);
+assert.equal(c.draft.width, 18);
+c.scrollWidth(10);
+assert.equal(c.draft.width, 19);
+c.scrollWidth(100); c.scrollWidth(-100);
+assert.equal(c.draft.width, 19);
+c.scrollWidth(120 * 40);
+assert.equal(c.draft.width, 45);
+c.stepWidth(-50);
+assert.equal(c.draft.width, 10);
+c.stepWidth(-1);
+assert.equal(c.draft.width, 10);
+console.log('Scroll resizing passed');
