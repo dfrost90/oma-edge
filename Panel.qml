@@ -517,14 +517,17 @@ Ui.Panel {
                                 spacing: Style.space(10)
                                 RowLayout {
                                     spacing: Style.space(5)
-                                    Action { text: "Left"; selected: root.draft !== null && root.draft.side === "left"; onClicked: if (!selected) root.edit("side", "left") }
-                                    Action { text: "Right"; selected: root.draft !== null && root.draft.side === "right"; onClicked: if (!selected) root.edit("side", "right") }
+                                    Action { text: "L"; tooltipText: "Strip on the left"; selected: root.draft !== null && root.draft.side === "left"; onClicked: if (!selected) root.edit("side", "left") }
+                                    Action { text: "R"; tooltipText: "Strip on the right"; selected: root.draft !== null && root.draft.side === "right"; onClicked: if (!selected) root.edit("side", "right") }
                                 }
-                                Item { Layout.fillWidth: true }
+                                // The strip is resized by scrolling over the preview below.
                                 Caption {
-                                    text: "Width " + (root.draft ? root.draft.width : 20) + "%"
+                                    Layout.fillWidth: true
+                                    text: "Scroll preview to resize · " + (root.draft ? root.draft.width : 20) + "%"
                                     font.pixelSize: Style.font.bodySmall
                                     opacity: 0.65
+                                    elide: Text.ElideRight
+                                    wrapMode: Text.NoWrap
                                 }
                             }
                             Ui.BorderSurface {
@@ -571,7 +574,7 @@ Ui.Panel {
                                     height: preview.height - Style.space(24)
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
-                                    text: "Layout · " + (100 - (root.draft ? root.draft.width : 20)) + "%\nScroll to resize"
+                                    text: "Layout · " + (100 - (root.draft ? root.draft.width : 20)) + "%"
                                     font.pixelSize: Style.font.caption
                                     opacity: 0.65
                                 }

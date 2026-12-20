@@ -4,7 +4,8 @@
 
 - The width slider is gone: scroll over the layout preview to resize the strip
   (1% per notch, 10–45%), or focus the preview and use the arrow keys. The
-  width shows next to Left/Right.
+  hint "Scroll preview to resize" and the current width sit where the slider
+  was, and the side buttons are now **L** and **R**.
 - Widening the strip and then narrowing it again within two seconds no longer
   locks it at the wider size. The service mistook the window following the
   newer, wider resize for an app minimum width and kept it for the window's

@@ -148,7 +148,8 @@ something. Use the profile menu to edit another profile.
    ones; clicking a number while All is selected switches to just that workspace.
    Selected workspaces share one profile. A workspace that already has a profile
    on that monitor can't be added until you remove it there.
-2. Choose **Left** or **Right** (or click that side of the preview), then scroll
+2. Choose **L** or **R** for the left or right side (or click that side of the
+   preview), then scroll
    over the preview to set the width: up widens the strip, 1% per notch.
 3. Pick open windows with **Add an open window**. Windows that are already in a
    strip aren't listed. Reorder with the arrows and set height shares: a 1:2 pair
