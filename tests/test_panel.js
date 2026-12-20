@@ -175,7 +175,7 @@ selectedKeys.forEach(key => { c.addWindow(key); });
 assert.equal(c.draft.slots.map(s => s.label).join(','), 'Cliamp,Nvim,kitty');
 assert.equal(c.draft.slots.map(s => s.preferred).join(','), '11,12,13');
 assert.equal(c.draft.slots[0].windowTitle, 'Cliamp');
-assert.deepEqual(c.draft.slots.map(ProfileModel.slotLabel), ['kitty · Cliamp', 'kitty · Nvim', 'kitty']);
+assert.deepEqual(c.draft.slots.map(s => ProfileModel.slotLabel(s, null, c.draft.slots)), ['kitty · Cliamp', 'kitty · Nvim', 'kitty']);
 assert.equal(ProfileModel.availableWindows(c.windows, c.draft, {}).length, 0);
 const others = [{class:'chat', stableId:'20', address:'0x20'}, {class:'mail', stableId:'21', address:'0x21'}];
 assert.deepEqual(ProfileModel.availableWindows(others, c.draft, {slot_x:'0x21'}).map(w => w.class), ['chat']);
@@ -250,9 +250,14 @@ assert.equal(ProfileModel.workspaceLabel('30'), '10');
 const names = {'org.telegram.desktop':'Telegram'};
 const appName = cls => names[cls] || cls;
 assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Telegram'}, appName), 'Telegram');
-assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Saved Messages'}, appName), 'Telegram · Saved Messages');
+assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'Saved Messages'}, appName), 'Telegram');
 assert.equal(ProfileModel.slotLabel({class:'org.telegram.desktop', label:'org.telegram.desktop'}, appName), 'Telegram');
-assert.equal(ProfileModel.slotLabel({class:'kitty', label:'Nvim'}, appName), 'kitty · Nvim');
+assert.equal(ProfileModel.slotLabel({class:'kitty', label:'Nvim'}, appName), 'kitty');
+// Only apps that appear twice keep their window title, to tell them apart.
+const mixed = [{class:'org.telegram.desktop', label:'General'}, {class:'discord', label:'Friends - Discord'},
+               {class:'kitty', label:'Nvim'}, {class:'kitty', label:'Cliamp'}];
+assert.deepEqual(mixed.map(s => ProfileModel.slotLabel(s, appName, mixed)),
+                 ['Telegram', 'discord', 'kitty · Nvim', 'kitty · Cliamp']);
 
 // Scrolling over the preview resizes the strip: one wheel notch is 1%, within 10-45%.
 c = panel(empty(), {monitors:[monitorOn(1)]});

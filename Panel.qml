@@ -633,7 +633,7 @@ Ui.Panel {
                                     required property int index
                                     Layout.fillWidth: true
                                     spacing: Style.spacing.controlGap
-                                    Caption { text: ProfileModel.slotLabel(modelData, root.appName); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                                    Caption { text: ProfileModel.slotLabel(modelData, root.appName, root.draft ? root.draft.slots : []); Layout.fillWidth: true; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                                     Ui.Dropdown {
                                         showLabel: false
                                         Layout.preferredWidth: Style.space(70)

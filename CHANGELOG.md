@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- App rows in the panel show just the app name (Telegram, Discord) instead of
+  adding the window title, which changes with the chat or channel. The title is
+  still shown when two slots hold the same app, such as two terminals.
 - The panel shows the strip's width limits: the hint notes the smallest (10%)
   and largest (45%) setting, and when an app's own minimum width keeps the
   strip wider than the setting, it says how much the apps need (for example
