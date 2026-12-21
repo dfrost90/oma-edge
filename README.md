@@ -8,15 +8,13 @@ Configure it from a bar panel. No compiled compositor plugin is needed.
 
 ## See it in action
 
-[![Edge Strip demo: configure a right-side strip, add apps, and switch workspaces](docs/media/oma-edge-demo.gif)](docs/media/oma-edge-how-to.mp4)
+[![Edge Strip demo: configure a right-side strip, add apps, resize it, and switch workspaces](docs/media/edge-strip-demo.gif)](docs/media/edge-strip-how-to.mp4)
 
-The preview plays at 2× speed with the opening three seconds trimmed.
-[Watch or download the full how-to video](docs/media/oma-edge-how-to.mp4)
-at normal speed, or jump to the [step-by-step instructions](#use).
-
-[View the staged desktop capture](docs/media/oma-edge-desktop.png).
-The promo uses fictional demo apps on a separate workspace, with the system bar
-excluded. See [how the preview was made](docs/promo/README.md).
+The demo is a simplified animation, not a screen capture: the desktop, apps and
+panel are drawn to show the steps clearly.
+[Watch or download it as a video](docs/media/edge-strip-how-to.mp4), or jump to
+the [step-by-step instructions](#use). See
+[how the preview was made](docs/promo/README.md).
 
 ## Features
 

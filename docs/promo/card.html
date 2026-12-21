@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Edge Strip preview card</title>
+<!-- The repository and listing preview. scripts/render-promo.js passes a still
+     of animation.html as ?shot= and screenshots this page at 1672×941. -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1672px; height: 941px; overflow: hidden; }
+  body { font-family: Inter, sans-serif; color: #e9eef4;
+    background: radial-gradient(900px 600px at 85% 0%, #1d3550 0%, transparent 65%),
+                radial-gradient(800px 500px at 0% 100%, #102a32 0%, transparent 60%), #0a111b; }
+  .head { position: absolute; left: 84px; top: 58px; display: flex; align-items: center; gap: 30px; }
+  .kicker { position: absolute; left: 84px; top: 40px; font: 600 15px 'JetBrains Mono', monospace;
+    letter-spacing: .22em; color: #7f93a8; }
+  h1 { font: 700 96px/1 'Inter Display', Inter, sans-serif; letter-spacing: -.02em; }
+  .sub { font: 400 34px Inter, sans-serif; color: #a9b7c6; margin-top: 10px; }
+  .shot { position: absolute; left: 186px; top: 252px; width: 1300px; height: 731px; border-radius: 16px;
+    overflow: hidden; border: 1px solid #34465e; box-shadow: 0 30px 90px rgba(0,0,0,.6); }
+  .shot img { width: 100%; height: 100%; display: block; }
+  .tags { position: absolute; right: 84px; top: 96px; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+  .tags span { font: 500 17px Inter, sans-serif; color: #c7d3df; padding: 8px 16px; border-radius: 999px;
+    border: 1px solid #2d3f56; background: rgba(15, 24, 36, .7); }
+  .tags span::before { content: '●'; color: #5fd3bc; margin-right: 9px; font-size: 11px; vertical-align: 2px; }
+</style>
+<body>
+  <div class="kicker">FOR OMARCHY</div>
+  <div class="head" style="top:84px">
+    <svg width="118" height="92" viewBox="0 0 18 14" fill="none">
+      <rect x=".75" y=".75" width="16.5" height="12.5" rx="2" stroke="#5fd3bc" stroke-width="1"/>
+      <rect x="11" y="3" width="4" height="3.4" rx=".6" fill="#5fd3bc"/>
+      <rect x="11" y="7.6" width="4" height="3.4" rx=".6" fill="#5fd3bc"/></svg>
+    <div><h1>Edge Strip</h1><div class="sub">Your essentials. Beside your work.</div></div>
+  </div>
+  <div class="tags"><span>Real app windows</span><span>Workspace-aware</span><span>Native Hyprland layouts</span></div>
+  <div class="shot"><img id="shot" alt=""></div>
+<script>
+  const img = document.getElementById('shot');
+  img.onload = async () => { await document.fonts.ready; window.cardReady = true; };
+  img.src = new URLSearchParams(location.search).get('shot');
+</script>
+</body>
+</html>
