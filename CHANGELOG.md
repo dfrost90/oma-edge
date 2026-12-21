@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.14 — Edge Strip name, new preview and shared-profile fix
+
 - A profile shared by several workspaces, or an All workspaces profile with a
   customized workspace, no longer takes a second window of the same app (for
   example another Firefox window from a different workspace) for the
