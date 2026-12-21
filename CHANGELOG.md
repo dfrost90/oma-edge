@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The preview card and demo are now a simplified animation with the Edge Strip
+  name, rendered from `docs/promo/animation.html` by `scripts/render-promo.js`.
+  The screen-capture demo, its capture script and the generated-image prompt
+  are gone, and the demo files are about 3.7 MB instead of 14 MB.
 - The plugin is now called **Edge Strip** in the bar, panel, messages and
   docs, matching its permanent ID `io.github.dfrost90.edge-strip`. It was
   called Oma Edge. Nothing changes for installed copies: the ID, settings

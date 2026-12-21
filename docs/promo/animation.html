@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Edge Strip animation</title>
+<!--
+  Synthetic how-to animation for Edge Strip. Nothing here is a capture: the
+  desktop, apps and panel are simplified drawings. render(t) draws the scene at
+  t seconds, so scripts/render-promo.js can step through it frame by frame.
+  Open the page in a browser to watch it play in real time.
+-->
+<style>
+  :root {
+    --bg: #0d1420; --bg2: #121b2a; --win: #151f2f; --win2: #1a2638;
+    --line: #26344a; --text: #dfe6ee; --dim: #8796a8; --faint: #4b5a6e;
+    --accent: #5fd3bc; --accent2: #8ab4ff; --warm: #f2c28b; --rose: #e98fa5;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; background: #000; }
+  body { font: 14px/1.4 Inter, sans-serif; color: var(--text); }
+  #stage { position: absolute; inset: 0; overflow: hidden;
+    background: radial-gradient(1200px 700px at 75% 20%, #1b2c45 0%, transparent 60%),
+                radial-gradient(900px 600px at 10% 100%, #13283a 0%, transparent 60%), var(--bg); }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* Bar */
+  #bar { position: absolute; left: 0; top: 0; right: 0; height: 32px; display: flex; align-items: center;
+    padding: 0 14px; gap: 14px; background: rgba(8, 12, 19, .92); border-bottom: 1px solid #1c2738;
+    font: 13px 'JetBrains Mono', monospace; color: var(--dim); z-index: 5; }
+  #bar .ws { display: flex; gap: 4px; }
+  #bar .ws span { width: 22px; text-align: center; border-radius: 4px; }
+  #bar .ws span.on { color: var(--bg); background: var(--accent); }
+  #baricon { width: 26px; height: 22px; display: grid; place-items: center; border-radius: 5px; }
+  #baricon.on { background: rgba(95, 211, 188, .18); }
+  #clock { position: absolute; left: 50%; transform: translateX(-50%); color: var(--text); }
+  #bar .right { margin-left: auto; display: flex; gap: 14px; }
+
+  /* Windows */
+  .ws-layer { position: absolute; inset: 0; }
+  .win { position: absolute; border-radius: 10px; background: var(--win); border: 2px solid var(--line);
+    overflow: hidden; }
+  .win.focus { border-color: var(--accent); }
+  .win .hd { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    font-size: 12px; color: var(--dim); border-bottom: 1px solid var(--line); background: var(--win2); }
+  .win .hd i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .code { padding: 14px 16px; font: 13px/1.75 'JetBrains Mono', monospace; color: var(--dim); white-space: pre; }
+  .code .k { color: var(--accent2); } .code .s { color: var(--warm); } .code .c { color: var(--faint); }
+  .code .f { color: var(--accent); } .code .n { color: var(--faint); display: inline-block; width: 30px; }
+  .term { padding: 14px 16px; font: 13px/1.75 'JetBrains Mono', monospace; color: var(--dim); white-space: pre; }
+  .term .p { color: var(--accent); } .term .ok { color: var(--accent); }
+  .page { padding: 26px; }
+  .blk { border-radius: 6px; background: #1f2c40; }
+  .notes { padding: 18px; }
+  .notes h3 { font: 600 19px/1.2 Inter, sans-serif; margin-bottom: 6px; }
+  .notes p { color: var(--dim); font-size: 12px; margin-bottom: 14px; }
+  .chk { display: flex; gap: 9px; align-items: center; font-size: 13px; margin: 9px 0; color: var(--text); }
+  .chk b { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--accent); display: grid;
+    place-items: center; color: var(--bg); font-size: 10px; }
+  .chk b.d { background: var(--accent); }
+  .music { padding: 18px; display: flex; flex-direction: column; align-items: center; }
+  .album { width: 120px; height: 120px; border-radius: 10px; background: linear-gradient(135deg, #2f6f73, #1c2f4f 60%, #452f5c);
+    display: grid; place-items: center; margin: 4px 0 14px; }
+  .album div { width: 58px; height: 58px; border-radius: 50%; border: 6px solid rgba(255,255,255,.12);
+    background: radial-gradient(circle, #dfe6ee 0 6px, #0d1420 7px 14px, #26344a 15px); }
+  .track { font-weight: 600; font-size: 15px; } .artist { color: var(--dim); font-size: 12px; margin-bottom: 12px; }
+  .prog { width: 80%; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .prog div { height: 100%; background: var(--accent); }
+
+  /* Panel */
+  #panel { position: absolute; left: 12px; top: 40px; width: 372px; padding: 16px; border-radius: 12px;
+    background: #0c121c; border: 1px solid #2a3a52; box-shadow: 0 20px 60px rgba(0,0,0,.55);
+    z-index: 6; transform-origin: 30px 0; }
+  #panel .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  #panel .title { font: 600 16px Inter, sans-serif; }
+  .switch { width: 34px; height: 19px; border-radius: 10px; background: var(--accent); position: relative; }
+  .switch::after { content: ''; position: absolute; right: 2px; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--bg); }
+  .sec { font: 600 10px 'JetBrains Mono', monospace; letter-spacing: .12em; color: var(--faint); margin: 12px 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .chip { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line);
+    display: grid; place-items: center; font: 13px 'JetBrains Mono', monospace; color: var(--dim); }
+  .chip.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  #preview { width: 100%; height: 118px; border-radius: 8px; border: 1px solid var(--line); background: #0a1019;
+    position: relative; margin-top: 10px; overflow: hidden; }
+  #preview .work { position: absolute; left: 6px; top: 6px; bottom: 6px; border-radius: 4px; background: #1a2638; }
+  #preview .strip { position: absolute; right: 6px; top: 6px; bottom: 6px; border-radius: 4px;
+    border: 1.5px dashed var(--accent); }
+  #preview .slot { position: absolute; left: 3px; right: 3px; border-radius: 3px; background: rgba(95,211,188,.35); }
+  #hint { font-size: 12px; color: var(--dim); margin-top: 7px; }
+  #hint b { color: var(--text); font-weight: 600; }
+  .app { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 10px;
+    border-radius: 7px; background: #141e2d; margin-bottom: 6px; font-size: 13px; }
+  .app span { color: var(--dim); font: 12px 'JetBrains Mono', monospace; }
+  #add { height: 34px; border-radius: 7px; border: 1px dashed var(--line); display: flex; align-items: center;
+    padding: 0 10px; color: var(--dim); font-size: 13px; }
+  #picker { position: absolute; left: 16px; right: 16px; padding: 6px; border-radius: 9px; background: #182335;
+    border: 1px solid #33465f; box-shadow: 0 14px 40px rgba(0,0,0,.5); z-index: 2; }
+  #picker div { height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; font-size: 13px; }
+  #picker div.hot { background: rgba(95,211,188,.16); }
+  #picker div span { color: var(--faint); margin-left: auto; font: 11px 'JetBrains Mono', monospace; }
+
+  /* Overlay */
+  #cursor { position: absolute; left: 0; top: 0; z-index: 10; pointer-events: none; }
+  #ring { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 2px solid var(--accent); z-index: 9; }
+  #wheel { position: absolute; z-index: 9; font: 600 13px 'JetBrains Mono', monospace; color: var(--accent); }
+  #caption { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 8;
+    padding: 12px 22px; border-radius: 12px; background: rgba(8, 12, 19, .88); border: 1px solid #2a3a52;
+    font: 600 20px Inter, sans-serif; white-space: nowrap; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+  #caption small { display: block; font: 400 13px Inter, sans-serif; color: var(--dim); margin-top: 2px; text-align: center; }
+  #reserved { position: absolute; border-radius: 10px; border: 2px dashed rgba(95,211,188,.55);
+    background: rgba(95,211,188,.05); }
+  #fade { position: absolute; inset: 0; background: #000; z-index: 20; pointer-events: none; }
+</style>
+<body>
+<div id="stage">
+  <div id="bar">
+    <span style="color:var(--accent)">◆</span>
+    <div class="ws" id="barws"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+    <div id="baricon"><svg width="18" height="14" viewBox="0 0 18 14" fill="none">
+      <rect x=".75" y=".75" width="16.5" height="12.5" rx="2" stroke="currentColor" stroke-width="1.5"/>
+      <rect x="11" y="3" width="4" height="3.4" rx=".6" fill="currentColor"/>
+      <rect x="11" y="7.6" width="4" height="3.4" rx=".6" fill="currentColor"/></svg></div>
+    <div id="clock">Monday 10:24</div>
+    <div class="right"><span>▂▄▆</span><span>◐ 82%</span></div>
+  </div>
+
+  <!-- Workspace 1: editor and terminal -->
+  <div class="ws-layer" id="ws1">
+    <div class="win focus" id="w-editor"><div class="hd"><i></i>workspace.ts</div>
+      <div class="code"><span class="n">1</span><span class="c">// A little space. A lot more focus.</span>
+<span class="n">2</span>
+<span class="n">3</span><span class="k">const</span> workspace = {
+<span class="n">4</span>  layout: <span class="s">'scrolling'</span>,
+<span class="n">5</span>  essentials: [<span class="s">'notes'</span>, <span class="s">'music'</span>],
+<span class="n">6</span>  distractions: <span class="k">false</span>,
+<span class="n">7</span>};
+<span class="n">8</span>
+<span class="n">9</span><span class="k">function</span> <span class="f">makeRoom</span>() {
+<span class="n">10</span>  <span class="k">return</span> workspace;
+<span class="n">11</span>}
+<span class="n">12</span>
+<span class="n">13</span><span class="c">// Your apps stay beside the work.</span>
+<span class="n">14</span><span class="f">makeRoom</span>();</div></div>
+    <div class="win" id="w-term"><div class="hd"><i style="background:var(--warm)"></i>terminal</div>
+      <div class="term"><span class="p">~/studio ❯</span> npm test
+
+  <span class="ok">✓</span> layout keeps its room
+  <span class="ok">✓</span> strip follows workspaces
+  <span class="ok">✓</span> apps reflow on close
+
+  3 passed
+
+<span class="p">~/studio ❯</span> █</div></div>
+  </div>
+
+  <!-- Workspace 2: a browser -->
+  <div class="ws-layer" id="ws2">
+    <div class="win" id="w-browser"><div class="hd"><i style="background:var(--accent2)"></i>docs · Getting started</div>
+      <div class="page">
+        <div class="blk" style="width:42%;height:26px;background:#2a3b55"></div>
+        <div class="blk" style="width:70%;height:12px;margin-top:16px"></div>
+        <div class="blk" style="width:62%;height:12px;margin-top:9px"></div>
+        <div class="blk" style="width:66%;height:12px;margin-top:9px"></div>
+        <div style="display:flex;gap:16px;margin-top:28px">
+          <div class="blk" style="flex:1;height:170px;background:linear-gradient(135deg,#1f3a4a,#1f2c40)"></div>
+          <div class="blk" style="flex:1;height:170px;background:linear-gradient(135deg,#2c2a4a,#1f2c40)"></div>
+          <div class="blk" style="flex:1;height:170px;background:linear-gradient(135deg,#233f37,#1f2c40)"></div>
+        </div>
+        <div class="blk" style="width:58%;height:12px;margin-top:28px"></div>
+        <div class="blk" style="width:64%;height:12px;margin-top:9px"></div>
+        <div class="blk" style="width:40%;height:12px;margin-top:9px"></div>
+      </div></div>
+  </div>
+
+  <!-- Workspace 3: one full-width terminal, no strip -->
+  <div class="ws-layer" id="ws3">
+    <div class="win" id="w-term3"><div class="hd"><i style="background:var(--rose)"></i>terminal</div>
+      <div class="term"><span class="p">~ ❯</span> btop
+
+  cpu  ▁▂▃▂▅▃▂▁▂▃   14%
+  mem  ▆▆▆▆▆▅▅▅▅▅   5.1 / 32 GiB
+
+<span class="p">~ ❯</span> █</div></div>
+  </div>
+
+  <div id="reserved"></div>
+  <!-- Strip apps -->
+  <div class="win" id="w-notes"><div class="hd"><i></i>notes</div>
+    <div class="notes"><h3>Make room for good work.</h3><p>Today · a little less noise</p>
+      <div class="chk"><b class="d">✓</b>Plan the next small step</div>
+      <div class="chk"><b class="d">✓</b>Keep reference notes visible</div>
+      <div class="chk"><b></b>Ship the strip</div></div></div>
+  <div class="win" id="w-music"><div class="hd"><i style="background:var(--warm)"></i>music</div>
+    <div class="music"><div class="album"><div></div></div>
+      <div class="track">Quiet Horizons</div><div class="artist">Ambient mix</div>
+      <div class="prog"><div id="progfill" style="width:40%"></div></div></div></div>
+
+  <!-- Panel -->
+  <div id="panel">
+    <div class="top"><div class="title">Edge Strip</div><div class="switch"></div></div>
+    <div class="sec">PROFILE · WORKSPACES</div>
+    <div class="row" id="chips"><div class="chip on" id="c1">1</div><div class="chip" id="c2">2</div>
+      <div class="chip" id="c3">3</div><div class="chip" id="c4">4</div><div class="chip" id="c5">5</div>
+      <div class="chip" id="call" style="margin-left:6px">All</div></div>
+    <div class="sec">LAYOUT</div>
+    <div class="row"><div class="chip" id="sl">L</div><div class="chip" id="sr">R</div></div>
+    <div id="preview"><div class="work" id="pv-work"></div><div class="strip" id="pv-strip">
+      <div class="slot" id="pv-s1"></div><div class="slot" id="pv-s2"></div></div></div>
+    <div id="hint"></div>
+    <div class="sec">APPS · TOP TO BOTTOM</div>
+    <div id="apps"><div class="app" id="a-notes">Notes<span>height 1</span></div>
+      <div class="app" id="a-music">Music<span>height 1</span></div></div>
+    <div id="add">+ Add an open window</div>
+    <div id="picker"><div id="p-notes">Notes<span>ws 4</span></div><div id="p-music">Music<span>ws 4</span></div>
+      <div>Terminal<span>ws 1</span></div></div>
+  </div>
+
+  <div id="ring"></div>
+  <div id="wheel">▲</div>
+  <svg id="cursor" width="22" height="28" viewBox="0 0 22 28"><path d="M2 2 L2 22 L7.5 17 L11 25.5 L14.6 24 L11.2 15.8 L18.5 15.8 Z"
+    fill="#fff" stroke="#0d1420" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <div id="caption"></div>
+  <div id="fade"></div>
+</div>
+
+<script>
+const W = 1600, H = 900, BAR = 32, GAP = 12, IN = 10;
+const DURATION = 14.4;
+const $ = id => document.getElementById(id);
+const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+// Interpolate a value through [time, value] keys with easing between them.
+function k(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1] = keys[i], [t0, v0] = keys[i - 1];
+    if (t <= t1) return v0 + (v1 - v0) * ease((t - t0) / Math.max(t1 - t0, 1e-6));
+  }
+  return keys[keys.length - 1][1];
+}
+const step = (t, at) => t >= at;
+function box(el, x, y, w, h) {
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.style.width = Math.max(0, w) + 'px'; el.style.height = Math.max(0, h) + 'px';
+}
+const P = {};  // last known centre of each click target
+function measure() {
+  for (const id of ['baricon', 'c2', 'sr', 'add', 'p-notes', 'p-music', 'preview']) {
+    const r = $(id).getBoundingClientRect();
+    if (r.width > 0) P[id] = [r.left + r.width / 2, r.top + r.height / 2];
+  }
+}
+
+// Captions: [start, end, title, detail]
+const CAPS = [
+  [0.9, 2.5, 'Open Edge Strip from the bar', ''],
+  [2.5, 4.1, 'Choose workspaces and a side', 'This profile covers workspaces 1 and 2'],
+  [4.1, 7.0, 'Add apps that are already open', 'Real app windows, not widgets'],
+  [7.0, 9.1, 'Scroll the preview to resize', '1% per notch, 10–45% of the monitor'],
+  [9.4, 11.2, 'The strip follows its workspaces', 'Native tiling uses the rest'],
+  [11.2, 13.0, 'Other workspaces get the full screen', 'Strip apps step aside until you return'],
+  [13.0, 14.4, 'Edge Strip for Omarchy', 'Your essentials. Beside your work.'],
+];
+
+function render(t) {
+  // Click times and states
+  const panelOpen = k(t, [[1.35, 0], [1.6, 1], [8.75, 1], [8.95, 0]]);
+  const ws2Chip = step(t, 2.7), right = step(t, 3.6);
+  const pickerA = t >= 4.65 && t < 5.35, pickerB = t >= 5.75 && t < 6.45;
+  const hasNotes = step(t, 5.35), hasMusic = step(t, 6.45);
+  // Strip width as a fraction of the monitor
+  const frac = right ? k(t, [[3.6, 0], [4.0, .22], [7.15, .22], [8.55, .30]]) : 0;
+  const pct = Math.round(k(t, [[7.15, 22], [8.55, 30]]));
+  // Workspace position: 1, 2 or 3 (slides like Hyprland)
+  const pos = k(t, [[9.4, 1], [9.75, 2], [11.2, 2], [11.55, 3], [13.0, 3], [13.35, 1]]);
+  const activeWs = Math.round(pos);
+  // How far the strip is present: hidden on workspace 3
+  const stripOn = 1 - Math.max(0, Math.min(1, pos - 2));
+
+  // Bar
+  [...$('barws').children].forEach((s, i) => s.classList.toggle('on', i + 1 === activeWs));
+  $('baricon').classList.toggle('on', panelOpen > .5);
+  $('baricon').style.color = panelOpen > .5 ? 'var(--accent)' : 'var(--dim)';
+
+  // Layout of the work area
+  const x0 = GAP, y0 = BAR + GAP, x1 = W - GAP, y1 = H - GAP;
+  const reserve = frac * W;
+  const layoutMain = (reserved) => {
+    const mx1 = x1 - reserved;
+    return { x0, y0, x1: mx1, y1 };
+  };
+  const place = (layer, n, reserved) => {
+    const offset = (n - pos) * W;
+    $(layer).style.transform = `translateX(${offset}px)`;
+    return layoutMain(reserved);
+  };
+  let m = place('ws1', 1, reserve);
+  const split = x0 + (m.x1 - x0) * .42;
+  box($('w-term'), m.x0, m.y0, split - m.x0 - IN / 2, m.y1 - m.y0);
+  box($('w-editor'), split + IN / 2, m.y0, m.x1 - split - IN / 2, m.y1 - m.y0);
+  $('w-editor').classList.toggle('focus', !hasNotes || t > 8.9);
+  m = place('ws2', 2, reserve);
+  box($('w-browser'), m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0);
+  $('w-browser').classList.toggle('focus', true);
+  m = place('ws3', 3, 0);
+  box($('w-term3'), m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0);
+  $('w-term3').classList.toggle('focus', true);
+
+  // Strip windows
+  const sx0 = x1 - reserve + IN, sw = x1 - sx0;
+  const hide = (1 - stripOn) * (sw + 40);
+  const notesIn = k(t, [[5.35, 1], [5.85, 0]]), musicIn = k(t, [[6.45, 1], [6.95, 0]]);
+  const mid = k(t, [[6.45, y1], [6.95, y0 + (y1 - y0) * .5]]);
+  const notesH = (hasMusic ? mid : y1) - y0 - (hasMusic ? IN / 2 : 0);
+  const nb = $('w-notes'), mb = $('w-music');
+  nb.style.display = hasNotes ? 'block' : 'none';
+  mb.style.display = hasMusic ? 'block' : 'none';
+  box(nb, sx0 + notesIn * (sw + 60) + hide, y0, sw, notesH);
+  box(mb, sx0 + musicIn * (sw + 60) + hide, mid + IN / 2, sw, y1 - mid - IN / 2);
+  nb.style.opacity = mb.style.opacity = 1;
+  const rs = $('reserved');
+  rs.style.display = reserve > 1 ? 'block' : 'none';
+  rs.style.opacity = k(t, [[3.6, 0], [3.9, 1], [5.6, 1], [5.85, 0]]);
+  box(rs, sx0 + hide, y0, sw, y1 - y0);
+  $('progfill').style.width = (40 + t * 1.2) + '%';
+
+  // Panel
+  const pn = $('panel');
+  pn.style.opacity = panelOpen; pn.style.display = panelOpen > 0.01 ? 'block' : 'none';
+  pn.style.transform = `translateY(${(1 - panelOpen) * -10}px) scale(${.97 + .03 * panelOpen})`;
+  $('c2').classList.toggle('on', ws2Chip);
+  $('sr').classList.toggle('on', right);
+  const pvw = 340 - 12;
+  const sFrac = right ? frac : 0;
+  $('pv-strip').style.display = right ? 'block' : 'none';
+  $('pv-strip').style.width = (pvw * sFrac - 3) + 'px';
+  $('pv-work').style.width = (pvw - pvw * sFrac - (right ? 3 : 0)) + 'px';
+  const s1 = $('pv-s1'), s2 = $('pv-s2');
+  s1.style.display = hasNotes ? 'block' : 'none'; s2.style.display = hasMusic ? 'block' : 'none';
+  s1.style.top = '3px'; s1.style.bottom = hasMusic ? '52%' : '3px';
+  s2.style.top = '52%'; s2.style.bottom = '3px';
+  $('hint').innerHTML = right ? `Scroll preview to resize · <b>${right && t < 7.15 ? 22 : pct}%</b>` : 'Choose L or R to reserve a strip';
+  $('a-notes').style.display = hasNotes ? 'flex' : 'none';
+  $('a-music').style.display = hasMusic ? 'flex' : 'none';
+  const pk = $('picker');
+  pk.style.display = pickerA || pickerB ? 'block' : 'none';
+  const addR = $('add');
+  pk.style.top = (addR.offsetTop + 40) + 'px';
+  $('p-notes').style.display = pickerA ? 'flex' : 'none';
+  $('p-notes').classList.toggle('hot', t > 5.0);
+  $('p-music').classList.toggle('hot', t > 6.1);
+
+  // Cursor path
+  measure();
+  const tgt = n => P[n] || [820, 520];
+  const keys = [
+    [0, [820, 520]], [1.25, tgt('baricon')], [1.9, tgt('baricon')], [2.6, tgt('c2')], [3.0, tgt('c2')],
+    [3.5, tgt('sr')], [3.9, tgt('sr')], [4.55, tgt('add')], [4.75, tgt('add')], [5.25, tgt('p-notes')],
+    [5.4, tgt('p-notes')], [5.7, tgt('add')], [5.85, tgt('add')],
+    [6.35, tgt('p-music')], [6.55, tgt('p-music')], [7.05, tgt('preview')], [8.55, tgt('preview')],
+    [8.7, [900, 420]], [13.0, [900, 420]], [14.4, [900, 420]],
+  ];
+  let cx, cy;
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0] || i === keys.length - 1) {
+      const [ta, a] = keys[i - 1], [tb, b] = keys[i];
+      const f = ease(Math.max(0, Math.min(1, (t - ta) / Math.max(tb - ta, 1e-6))));
+      cx = a[0] + (b[0] - a[0]) * f; cy = a[1] + (b[1] - a[1]) * f; break;
+    }
+  }
+  $('cursor').style.transform = `translate(${cx - 2}px, ${cy - 2}px)`;
+  $('cursor').style.opacity = t > 8.75 ? Math.max(0, 1 - (t - 8.75) / .3) : 1;
+  // Click rings
+  const clicks = [1.3, 2.65, 3.55, 4.6, 5.3, 5.75, 6.4, 8.7];
+  let ring = 0;
+  for (const c of clicks) if (t >= c && t < c + .35) ring = 1 - (t - c) / .35;
+  $('ring').style.opacity = ring * .9;
+  $('ring').style.transform = `translate(${cx}px, ${cy}px) scale(${1.4 - ring * .6})`;
+  // Scroll ticks while resizing
+  const scrolling = t > 7.15 && t < 8.55;
+  $('wheel').style.opacity = scrolling ? .5 + .5 * Math.abs(Math.sin((t - 7.15) * 11)) : 0;
+  $('wheel').style.transform = `translate(${cx + 18}px, ${cy - 26}px)`;
+
+  // Caption
+  const cap = CAPS.find(c => t >= c[0] && t < c[1]);
+  const ce = $('caption');
+  if (cap) {
+    const a = Math.min(1, (t - cap[0]) / .2, (cap[1] - t) / .2);
+    ce.style.opacity = cap === CAPS[CAPS.length - 1] ? Math.min(1, (t - cap[0]) / .2) : a;
+    ce.innerHTML = cap[2] + (cap[3] ? `<small>${cap[3]}</small>` : '');
+  } else ce.style.opacity = 0;
+  $('fade').style.opacity = Math.max(0, 1 - t / .35, (t - (DURATION - .35)) / .35);
+}
+
+window.addEventListener('load', async () => {
+  await document.fonts.ready;
+  for (const t of [2, 5, 6]) render(t);  // learn where the targets are
+  window.renderReady = true;
+  if (!/[?&]still/.test(location.search)) {
+    const start = performance.now();
+    const loop = () => { render(((performance.now() - start) / 1000) % DURATION); requestAnimationFrame(loop); };
+    if (!/[?&]manual/.test(location.search)) loop();
+  }
+});
+</script>
+</body>
+</html>
