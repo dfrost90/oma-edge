@@ -187,6 +187,32 @@ def geometry(m, p, current=(0, 0), minimums=None, minimum_width=0, gaps=DEFAULT_
         y += height + between
     return strip, boxes
 
+def slot_siblings(config):
+    """Group slots of different profiles that stand for one window: the same
+    slot in each workspace of a shared profile, and slots that picked the same
+    window (an All workspaces profile and a workspace customized from it).
+    Maps each slot ID to the sorted IDs of its group, itself included."""
+    parent = {}
+    def find(x):
+        while parent.setdefault(x, x) != x:
+            x = parent[x]
+        return x
+    owners = {}
+    for n, p in enumerate(config['profiles']):
+        for index, s in enumerate(p['slots']):
+            find(s['id'])
+            keys = [('window', s['class'], s['preferred'])] if s.get('preferred') else []
+            if p.get('group'):
+                keys.append(('group', p['monitor'], p['group'], index))
+            for key in keys:
+                other = owners.setdefault(key, (n, s['id']))
+                if other[0] != n:
+                    parent[find(s['id'])] = find(other[1])
+    members = {}
+    for x in list(parent):
+        members.setdefault(find(x), []).append(x)
+    return {x: tuple(sorted(members[find(x)])) for x in parent}
+
 class Hypr:
     def run(self, *args):
         p = subprocess.run(['hyprctl', *args], capture_output=True, text=True, timeout=5)
@@ -269,6 +295,8 @@ class Controller:
         # Same-class windows that already existed when a slot's window closed.
         # A slot only reclaims a window that opened afterwards.
         self.exclusions = {}
+        # Slot ID -> every slot ID that stands for the same window (see slot_siblings).
+        self.siblings = {}
         self.monitor_errors = {}
         self.minimum_heights = {}
         self.minimum_widths = {}
@@ -346,6 +374,7 @@ class Controller:
                          if self.slot_key(p, s) in previous}
         ids = {s['id'] for p in config['profiles'] for s in p['slots']}
         self.exclusions = {k: v for k, v in self.exclusions.items() if k in ids}
+        self.siblings = slot_siblings(config)
         self.config = config
 
     def journal(self, reservations=None):
@@ -372,7 +401,8 @@ class Controller:
         # or replaced (the panel reuses positional slot IDs on save).
         preferred = [c for c in candidates if slot['preferred'] and
                      str(c.get('stableId', '')) == slot['preferred']]
-        bound = [c for c in candidates if c['address'] == self.bindings.get(slot['id']) and
+        bound_addresses = self.sibling_bindings(slot['id'])
+        bound = [c for c in candidates if c['address'] in bound_addresses and
                  self.managed.get(c['address'], {}).get('identity') == self.identity(c)]
         terminal = slot['class'].lower() in {
             'kitty', 'alacritty', 'foot', 'footclient', 'ghostty',
@@ -394,6 +424,10 @@ class Controller:
         return sorted(candidates, key=lambda c: (
             c not in preferred, c not in bound,
             workspace_key(c['workspace']) != workspace, c['address']))
+
+    def sibling_bindings(self, slot_id):
+        """Windows bound to this slot or to a slot that stands for the same window."""
+        return {self.bindings[s] for s in self.siblings.get(slot_id, (slot_id,)) if s in self.bindings}
 
     def restore(self, address, c):
         original = self.managed.get(address)
@@ -512,13 +546,20 @@ class Controller:
         self.settle_at = now + .05
         return False
 
-    def match_slots(self, profile, used):
+    def match_slots(self, profile, used, claimed):
         matched = []
         for slot in profile['slots']:
-            bound = self.bindings.get(slot['id'])
-            if bound and bound not in self.by_address:
-                self.exclusions[slot['id']] = {c['address'] for c in self.clients
-                                              if c['class'] == slot['class']}
+            siblings = self.siblings.get(slot['id'], (slot['id'],))
+            if any(bound not in self.by_address for bound in self.sibling_bindings(slot['id'])):
+                existing = {c['address'] for c in self.clients if c['class'] == slot['class']}
+                for sibling in siblings:
+                    self.exclusions[sibling] = set(existing)
+            # A window shared by several profiles goes to the first one (the
+            # active profile). The others must not take a different window of
+            # the same app in its place.
+            if siblings[0] in claimed:
+                self.bindings.pop(slot['id'], None)
+                continue
             candidates = [c for c in self.by_class.get(slot['class'], []) if c['address'] not in used]
             candidates = self.slot_candidates(slot, candidates, profile['workspace'])
             if not candidates:
@@ -529,7 +570,9 @@ class Controller:
             if not known and (client.get('fullscreen') or client.get('grouped')):
                 continue
             self.bindings[slot['id']] = address
-            self.exclusions.pop(slot['id'], None)
+            for sibling in siblings:
+                self.exclusions.pop(sibling, None)
+            claimed.add(siblings[0])
             used.add(address)
             matched.append((slot, client))
         return matched
@@ -615,6 +658,8 @@ class Controller:
         try:
             self.refresh()
             self.index_snapshot()
+            # The configuration may also change without set_config (rollback).
+            self.siblings = slot_siblings(self.config)
             self.monitor_errors = {}
             now = time.monotonic()
             if self.settle_at is not None and now >= self.settle_at:
@@ -625,8 +670,9 @@ class Controller:
                 self.waiting = True
             else:
                 used = self.held_windows()
+                claimed = set()
                 for profile in profiles:
-                    matched = self.match_slots(profile, used)
+                    matched = self.match_slots(profile, used, claimed)
                     monitor, current = contexts[id(profile)]
                     try:
                         boxes = self.plan_geometry(profile, matched, monitor, current, now)
@@ -711,7 +757,7 @@ class Controller:
     def wants_title_events(self):
         """Title changes matter only while an assigned app has no window."""
         return self.config['enabled'] and any(
-            s['id'] not in self.bindings for p in self.config['profiles'] if p['enabled'] for s in p['slots'])
+            not self.sibling_bindings(s['id']) for p in self.config['profiles'] if p['enabled'] for s in p['slots'])
 
     def cleanup(self):
         if self.pending_save is not None:

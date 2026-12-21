@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A profile shared by several workspaces, or an All workspaces profile with a
+  customized workspace, no longer takes a second window of the same app (for
+  example another Firefox window from a different workspace) for the
+  workspaces that aren't showing. Their one window moves to the workspace in
+  view, and a window that replaces it after it closes is shared the same way.
 - The preview card and demo are now a simplified animation with the Edge Strip
   name, rendered from `docs/promo/animation.html` by `scripts/render-promo.js`.
   The screen-capture demo, its capture script and the generated-image prompt

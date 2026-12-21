@@ -191,7 +191,8 @@ workspaces. Windows in an all-workspaces profile are pinned while that profile
 is active; an explicit workspace override parks unused global apps on the
 private `special:edge-strip` workspace. Removing their assignment restores
 their original workspace. A single live window shared by several profiles is
-claimed by the active profile first.
+claimed by the active profile first; the other profiles don't take another
+window of that app in its place.
 
 The strip remains reserved when assigned apps are closed, but its height is
 redistributed among present apps according to their height shares. Reopening a
