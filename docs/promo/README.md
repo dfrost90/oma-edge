@@ -3,7 +3,7 @@
 `preview.png` is the promotional card used by the repository and plugin listing.
 The product image is a real Hyprland capture in
 [`docs/media/oma-edge-desktop.png`](../media/oma-edge-desktop.png), made on a
-separate temporary workspace using the live Oma Edge controller.
+separate temporary workspace using the live Edge Strip controller.
 
 All three apps use the self-contained [`demo.html`](demo.html): a fictional code
 workspace, focus notes, and an ambient music player. They run in temporary
@@ -11,7 +11,7 @@ Chromium profiles. No real documents, chats, accounts, or browser history are
 used. The system bar is excluded from the capture, and the desktop image is
 reviewed before it is used in the promo.
 
-To refresh the desktop capture on an Omarchy session with Oma Edge running:
+To refresh the desktop capture on an Omarchy session with Edge Strip running:
 
 ```bash
 python3 scripts/capture-promo.py

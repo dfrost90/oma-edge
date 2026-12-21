@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The plugin is now called **Edge Strip** in the bar, panel, messages and
+  docs, matching its permanent ID `io.github.dfrost90.edge-strip`. It was
+  called Oma Edge. Nothing changes for installed copies: the ID, settings
+  file and Hyprland bridge stay the same.
 - App rows in the panel show just the app name (Telegram, Discord) instead of
   adding the window title, which changes with the chat or channel. The title is
   still shown when two slots hold the same app, such as two terminals.

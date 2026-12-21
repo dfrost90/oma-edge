@@ -40,7 +40,7 @@ def main():
     if errors:
         raise RuntimeError(errors)
     install.run('omarchy', 'restart', 'shell')
-    print('Oma Edge disabled and integration removed. Settings and source were kept.')
+    print('Edge Strip disabled and integration removed. Settings and source were kept.')
     print('Backups:', install.BACKUP)
 
 

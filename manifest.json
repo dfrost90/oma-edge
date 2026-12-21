@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "io.github.dfrost90.edge-strip",
-  "name": "Oma Edge",
+  "name": "Edge Strip",
   "version": "0.1.13",
   "author": "dfrost90",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "barWidget": "Panel.qml"
   },
   "barWidget": {
-    "displayName": "Oma Edge",
+    "displayName": "Edge Strip",
     "category": "System",
     "defaultSection": "left",
     "allowMultiple": false

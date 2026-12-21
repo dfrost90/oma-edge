@@ -1,14 +1,14 @@
-# Oma Edge for Omarchy
+# Edge Strip for Omarchy
 
 Keep real app windows in a reserved strip at the left or right of a monitor,
 while Hyprland's native scrolling, dwindle, or master layout uses the rest.
 Configure it from a bar panel. No compiled compositor plugin is needed.
 
-![Oma Edge: a native work area with notes and music in a reserved app strip](preview.png)
+![Edge Strip: a native work area with notes and music in a reserved app strip](preview.png)
 
 ## See it in action
 
-[![Oma Edge demo: configure a right-side strip, add apps, and switch workspaces](docs/media/oma-edge-demo.gif)](docs/media/oma-edge-how-to.mp4)
+[![Edge Strip demo: configure a right-side strip, add apps, and switch workspaces](docs/media/oma-edge-demo.gif)](docs/media/oma-edge-how-to.mp4)
 
 The preview plays at 2× speed with the opening three seconds trimmed.
 [Watch or download the full how-to video](docs/media/oma-edge-how-to.mp4)
@@ -118,7 +118,7 @@ loader, enables the plugin, and restarts the shell. Keep the checkout in place
 while using it. Running it in a plugin already checked out at that destination
 also works, but isn't required.
 
-The plugin keeps your selected bar and does not clone or patch it. Oma Edge's
+The plugin keeps your selected bar and does not clone or patch it. Edge Strip's
 service owns transparent, input-transparent side surfaces that reserve space
 for app windows after Hyprland places the normal top-layer bar. The bar retains
 its full width and its normal service access, including for plugins like OmaChat.
@@ -132,7 +132,7 @@ The old `fullBar` profile setting is still ignored.
 
 ## Use
 
-Click the Oma Edge icon in the bar, or run:
+Click the Edge Strip icon in the bar, or run:
 
 ```bash
 omarchy-shell edge-strip open
@@ -167,7 +167,7 @@ When the focused workspace uses an **All workspaces** profile, **Customize**
 gives that workspace its own profile, starting as a copy. On such a workspace
 profile, turning the **Strip** switch off gives it the full desktop.
 
-The header switch enables/disables Oma Edge. Escape or clicking outside closes
+The header switch enables/disables Edge Strip. Escape or clicking outside closes
 the panel.
 
 The panel uses Omarchy’s shared UI controls and theme sizing. Tab/Shift+Tab
@@ -232,7 +232,7 @@ python3 backend.py request '{"action":"status"}'
 python3 backend.py request '{"action":"reapply"}'
 ```
 
-Turning off **Enable Oma Edge** releases its reservations and restores managed
+Turning off **Enable Edge Strip** releases its reservations and restores managed
 windows. For complete integration removal:
 
 ```bash
@@ -308,6 +308,6 @@ License: MIT.
 
 This checkout is version 0.1.13, a preview with bar-independent reservations. See [CHANGELOG.md](CHANGELOG.md)
 and [release/RELEASE.md](release/RELEASE.md) for verification and publication steps.
-The persistent plugin ID remains `io.github.dfrost90.edge-strip` for upgrade
-compatibility; Oma Edge is its display name. Node.js and Lua are development
+The plugin ID is `io.github.dfrost90.edge-strip`; it is permanent and matches
+the display name, Edge Strip (previously Oma Edge). Node.js and Lua are development
 test dependencies, not additional runtime services.
