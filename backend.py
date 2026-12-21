@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oma Edge: event-driven Hyprland controller and local panel RPC."""
+"""Edge Strip: event-driven Hyprland controller and local panel RPC."""
 import copy
 import fcntl
 import json
@@ -508,7 +508,7 @@ class Controller:
             self.pending_reservation = None
             self.hypr.reserve(pending['before'])
             self.settle_at = now + 2
-            raise RuntimeError('Oma Edge reservation surface did not become ready; retrying automatically')
+            raise RuntimeError('Edge Strip reservation surface did not become ready; retrying automatically')
         self.settle_at = now + .05
         return False
 
@@ -744,7 +744,7 @@ class Controller:
     def toggle_active(self):
         """A configuration with the focused window added to, or removed from, its strip."""
         if not self.config['enabled']:
-            raise ValueError('Oma Edge is turned off')
+            raise ValueError('Edge Strip is turned off')
         if self.pending_save is not None:
             raise ValueError('Another configuration is still being applied')
         window = self.hypr.read('activewindow')
@@ -855,7 +855,7 @@ def daemon():
         import install
         bridge_problem = install.ensure_bridge()
     except Exception as exc:
-        bridge_problem = f'Could not set up the Oma Edge Hyprland bridge: {exc}'
+        bridge_problem = f'Could not set up the Edge Strip Hyprland bridge: {exc}'
     if bridge_problem:
         print(bridge_problem, file=sys.stderr)
         controller.notice = controller.notice or bridge_problem
@@ -1015,7 +1015,7 @@ def release_if_disabled():
                 import install
                 install.unload_bridge()
             except Exception as exc:
-                print(f'Could not unload the Oma Edge Hyprland bridge: {exc}', file=sys.stderr)
+                print(f'Could not unload the Edge Strip Hyprland bridge: {exc}', file=sys.stderr)
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'daemon':

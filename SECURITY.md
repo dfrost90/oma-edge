@@ -1,6 +1,6 @@
 # Capabilities and reporting
 
-Oma Edge runs as the logged-in user. It reads window classes, titles, geometry,
+Edge Strip runs as the logged-in user. It reads window classes, titles, geometry,
 and workspace/monitor state through local Hyprland IPC. It moves/resizes/pins
 assigned windows and reserves side space using transparent, input-transparent
 Wayland layer surfaces owned by the service. The Lua bridge emits layout
@@ -22,7 +22,7 @@ the plugins folder. The bridge loads only while the plugin is enabled in
 `shell.json`; disabling the plugin reloads Hyprland so its hooks are dropped,
 without editing `hyprland.lua`. The bridge's only write is the runtime marker
 `$XDG_RUNTIME_DIR/omarchy-edge-strip-bridge`. See README "What setup changes"
-and "Disabling" for the exact scope. Upgrades remove legacy Oma Edge adapter blocks from user bar clones;
+and "Disabling" for the exact scope. Upgrades remove legacy Edge Strip adapter blocks from user bar clones;
 new installs do not clone or patch bars. Uninstall reverses those integrations.
 The plugin does not make network requests, download code, install packages,
 request root access, collect analytics, or read application contents.
@@ -40,5 +40,5 @@ text controls. On the tested Qt 6.11.2 build, `q_canPasteChanged()` eagerly call
 the shell before validation. The search field stays native-read-only and updates
 a 256-code-unit query from keyboard events; native paste, cut, and IME composition
 are intentionally unavailable. Cursor navigation and selection remain supported.
-This mitigation covers Oma Edge's controls, not unrelated shell components.
+This mitigation covers Edge Strip's controls, not unrelated shell components.
 See [local verification](docs/clipboard-verification.md).

@@ -262,7 +262,7 @@ Ui.Panel {
     function readState() {
         try {
             snapshot = JSON.parse(state.text())
-        } catch(e) { message = "Waiting for Oma Edge service…"; return }
+        } catch(e) { message = "Waiting for Edge Strip service…"; return }
         if (dirty || rpc.running || applyTimer.running) return
         if (JSON.stringify(snapshot.config) !== JSON.stringify(config)) {
             undoStack = []  // Changed outside the panel; old undo steps no longer apply.
@@ -319,7 +319,7 @@ Ui.Panel {
         iconComponent: Component {
             EdgeIcon { ink: button.active && button.useActiveColor ? button.activeColor : button.foreground }
         }
-        tooltipText: "Oma Edge"
+        tooltipText: "Edge Strip"
         active: root.opened
         onPressed: root.toggle()
     }
@@ -409,7 +409,7 @@ Ui.Panel {
                     spacing: Style.space(10)
                     Ui.PanelHero {
                         Layout.fillWidth: true
-                        title: "Oma Edge"
+                        title: "Edge Strip"
                         meta: root.config.enabled ? "Apps beside your layout" : "Paused"
                         iconComponent: Component {
                             EdgeIcon { implicitWidth: Style.font.display; implicitHeight: Style.font.display }
@@ -421,7 +421,7 @@ Ui.Panel {
                                 opacity: enabled ? 1 : 0.5
                                 activeFocusOnTab: true
                                 hasCursor: activeFocus
-                                Accessible.name: "Enable Oma Edge"
+                                Accessible.name: "Enable Edge Strip"
                                 Keys.onSpacePressed: toggled()
                                 Keys.onReturnPressed: toggled()
                                 onToggled: root.setEnabled(!checked)

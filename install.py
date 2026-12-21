@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up Oma Edge's Hyprland bridge without replacing or modifying the active bar.
+"""Set up Edge Strip's Hyprland bridge without replacing or modifying the active bar.
 
 The plugin's service runs ensure_bridge() itself when it starts, so the standard
 `omarchy plugin add ... --enable` installation needs no extra step. Running this
@@ -141,10 +141,10 @@ def ensure_bridge():
     """
     hypr = CFG/'hypr/hyprland.lua'
     if not hypr.is_file():
-        return 'Oma Edge needs Hyprland Lua configuration (~/.config/hypr/hyprland.lua).'
+        return 'Edge Strip needs Hyprland Lua configuration (~/.config/hypr/hyprland.lua).'
     version = hyprland_version()
     if version is not None and version[:2] < MIN_HYPRLAND:
-        return 'Oma Edge needs Hyprland 0.56 or newer; this session runs ' + '.'.join(map(str, version)) + '.'
+        return 'Edge Strip needs Hyprland 0.56 or newer; this session runs ' + '.'.join(map(str, version)) + '.'
     try:
         if not add_bridge_loader(hypr):
             if bridge_marker() is None or bridge_active():
@@ -160,9 +160,9 @@ def ensure_bridge():
                 run('hyprctl', 'reload')
             except (OSError, subprocess.SubprocessError):
                 pass
-        return 'Could not set up the Oma Edge Hyprland bridge; hyprland.lua was left unchanged: ' + str(exc)
+        return 'Could not set up the Edge Strip Hyprland bridge; hyprland.lua was left unchanged: ' + str(exc)
     if ORIGINALS:
-        print('Added the Oma Edge bridge loader to', hypr, '- backup in', BACKUP)
+        print('Added the Edge Strip bridge loader to', hypr, '- backup in', BACKUP)
     return ''
 
 MIN_HYPRLAND = (0, 56)  # Lua configuration with typed dispatchers.
@@ -182,9 +182,9 @@ def hyprland_version():
 def check_hyprland():
     version = hyprland_version()
     if version is None:
-        print('Warning: could not read the Hyprland version; Oma Edge needs 0.56 or newer.')
+        print('Warning: could not read the Hyprland version; Edge Strip needs 0.56 or newer.')
     elif version[:2] < MIN_HYPRLAND:
-        raise SystemExit('Oma Edge needs Hyprland 0.56 or newer (Lua configuration with typed '
+        raise SystemExit('Edge Strip needs Hyprland 0.56 or newer (Lua configuration with typed '
                          'dispatchers); this session runs ' + '.'.join(map(str, version)) + '.')
     return version
 
@@ -210,7 +210,7 @@ def main():
     args = parser.parse_args()
     hypr, shell_file = preflight()
     if args.check:
-        print('Oma Edge installation preflight passed; no files changed.')
+        print('Edge Strip installation preflight passed; no files changed.')
         return
     remember(shell_file)
     remove_legacy_bar_adapters()
@@ -226,7 +226,7 @@ def main():
     run('omarchy-shell', 'shell', 'rescanPlugins')
     run('omarchy', 'plugin', 'enable', ID)
     run('omarchy', 'restart', 'shell')
-    print('Installed Oma Edge. Backups:', BACKUP)
+    print('Installed Edge Strip. Backups:', BACKUP)
 
 def install_safely():
     target = CFG/'omarchy/plugins'/ID
