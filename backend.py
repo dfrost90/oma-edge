@@ -17,6 +17,9 @@ import time
 
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'omarchy/edge-strip.json'
 RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'omarchy-edge-strip'
+# Omarchy's workspace block for each monitor, as its bar and our panel read it.
+BLOCKS = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'omarchy/monitors/workspaces'
+BLOCK_SLOTS = 10
 DEFAULT = {'version': 1, 'enabled': True, 'profiles': []}
 
 def atomic_json(path, data):
@@ -113,6 +116,33 @@ TITLEBAR_RULE = ('if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ matc
 def workspace_key(ws):
     # Hyprland 0.57 omits 'id' on special workspaces.
     return str(ws['id']) if ws.get('id', 0) > 0 else (ws['name'] if ws['name'].startswith('special:') else 'name:' + ws['name'])
+
+def read_blocks():
+    """Connector -> block, from "block<TAB>connector<TAB>identity" lines."""
+    try:
+        lines = BLOCKS.read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}  # Omarchy versions without per-monitor workspaces.
+    rows = [line.split('\t') for line in lines]
+    return {r[1]: int(r[0]) for r in rows if len(r) >= 3 and r[1] and re.fullmatch('[0-9]+', r[0])}
+
+def in_block(workspace, block):
+    return str(block * BLOCK_SLOTS + (int(workspace) - 1) % BLOCK_SLOTS + 1)
+
+def follow_blocks(config, blocks):
+    """Keep each profile on its position (1-10) in its monitor's block. Omarchy
+    can give a monitor another block, which changes its real workspace IDs."""
+    config = copy.deepcopy(config)
+    taken = {(p['monitor'], p['workspace']) for p in config['profiles']}
+    for p in config['profiles']:
+        if p['monitor'] not in blocks or not p['workspace'].isdigit():
+            continue
+        key = (p['monitor'], in_block(p['workspace'], blocks[p['monitor']]))
+        # A profile already on that workspace keeps it.
+        if key not in taken:
+            taken.add(key)
+            p['workspace'] = key[1]
+    return config
 
 def active_profile(config, monitor):
     if not config['enabled']:
@@ -297,6 +327,7 @@ class Controller:
         self.exclusions = {}
         # Slot ID -> every slot ID that stands for the same window (see slot_siblings).
         self.siblings = {}
+        self.blocks = {}
         self.monitor_errors = {}
         self.minimum_heights = {}
         self.minimum_widths = {}
@@ -348,6 +379,7 @@ class Controller:
 
     def load(self):
         config = validate(json.loads(CONFIG.read_text())) if CONFIG.exists() else copy.deepcopy(DEFAULT)
+        config = follow_blocks(config, read_blocks())
         changed = config != self.config
         if changed:
             self.set_config(config)
@@ -464,6 +496,18 @@ class Controller:
         return max((self.minimum_widths.get((address, self.identity(self.by_address[address])), 0)
                     for slot in profile['slots']
                     if (address := self.bindings.get(slot['id'])) in self.by_address), default=0)
+
+    def update_blocks(self):
+        blocks = read_blocks()
+        moved = {old: blocks[name] for name, old in self.blocks.items() if blocks.get(name, old) != old}
+        for original in self.managed.values():
+            # Restoring a window must not send it to a workspace left behind.
+            workspace = original.get('workspace', '')
+            block = (int(workspace) - 1) // BLOCK_SLOTS if workspace.isdigit() else None
+            if block in moved:
+                original['workspace'] = in_block(workspace, moved[block])
+        self.blocks = blocks
+        self.config = follow_blocks(self.config, blocks)
 
     def index_snapshot(self):
         self.by_address = {c['address']: c for c in self.clients}
@@ -657,6 +701,7 @@ class Controller:
         before = self.mutations
         try:
             self.refresh()
+            self.update_blocks()
             self.index_snapshot()
             # The configuration may also change without set_config (rollback).
             self.siblings = slot_siblings(self.config)

@@ -48,7 +48,7 @@ class DaemonTests(unittest.TestCase):
             monitors = [monitor(reserved=[0, 30, 0, 0])]
             e.atomic_json(monitors_path, monitors)
             env = dict(os.environ, XDG_RUNTIME_DIR=directory,
-                       XDG_CONFIG_HOME=str(root/'config'),
+                       XDG_CONFIG_HOME=str(root/'config'), XDG_STATE_HOME=str(root/'state'),
                        HYPRLAND_INSTANCE_SIGNATURE='test-session',
                        FAKE_MONITORS=str(monitors_path))
             with socket.socket(socket.AF_UNIX) as events:
