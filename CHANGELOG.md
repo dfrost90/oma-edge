@@ -6,6 +6,8 @@
   workspace doesn't exist yet and another monitor is focused. The workspace is
   created on the strip's monitor. Released windows also get their workspace back
   on the monitor it was on.
+- If you move a strip's workspace to another monitor, the strip leaves it there
+  until you open that workspace on the strip's monitor again.
 - Panel: when you edit a strip on another monitor, the workspace row shows that
   monitor's workspaces, and changing monitor keeps the selected numbers.
 - A profile that no longer fits its monitor doesn't block changes to other

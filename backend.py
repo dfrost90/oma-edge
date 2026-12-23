@@ -332,9 +332,9 @@ class Controller:
         # Slot ID -> every slot ID that stands for the same window (see slot_siblings).
         self.siblings = {}
         self.blocks = {}
-        # (monitor, workspace) pairs this controller created -> whether Hyprland
-        # left the workspace on another monitor instead (see workspace_ready).
-        self.created = {}
+        # (monitor, workspace) of strips whose workspace was last seen on another
+        # monitor (see workspace_ready).
+        self.elsewhere = set()
         self.monitor_errors = {}
         self.minimum_heights = {}
         self.minimum_widths = {}
@@ -415,6 +415,7 @@ class Controller:
         ids = {s['id'] for p in config['profiles'] for s in p['slots']}
         self.exclusions = {k: v for k, v in self.exclusions.items() if k in ids}
         self.siblings = slot_siblings(config)
+        self.elsewhere.clear()  # Changed settings apply right away.
         self.config = config
 
     def journal(self, reservations=None):
@@ -476,7 +477,6 @@ class Controller:
         if workspace.startswith('special:') or workspace in self.by_workspace:
             return
         if len(self.monitors) > 1 and any(m['name'] == monitor for m in self.monitors):
-            self.created[(monitor, workspace)] = False
             self.dispatch('moveworkspacetomonitor', workspace+','+monitor)
             self.by_workspace[workspace] = {'monitor': monitor}
 
@@ -484,15 +484,15 @@ class Controller:
         """Whether a monitor's strip may place windows on this workspace."""
         key, existing = (name, workspace), self.by_workspace.get(workspace)
         if existing is None:
-            # Creating it again after it ended up on another monitor would move
-            # the window back and forth forever. Wait until it is opened here.
-            return not self.created.get(key)
+            # A workspace on another monitor disappears once the strip's window
+            # leaves it. Creating it here again would undo the user's move, or
+            # loop if Hyprland keeps putting it there. Wait until it is opened here.
+            return key not in self.elsewhere
         if existing.get('monitor') == name:
-            self.created.pop(key, None)
+            self.elsewhere.discard(key)
             return True
         # Do not pull a workspace back from another display.
-        if key in self.created:
-            self.created[key] = True
+        self.elsewhere.add(key)
         return False
 
     def restore(self, address, c):
@@ -570,6 +570,8 @@ class Controller:
 
     def plan_profiles(self):
         active = {m['name']: active_profile(self.config, m) for m in self.monitors}
+        # A reconnected monitor starts over.
+        self.elsewhere = {key for key in self.elsewhere if key[0] in active}
         contexts, desired = {}, {}
         for monitor in self.monitors:
             name = monitor['name']

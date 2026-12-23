@@ -85,7 +85,7 @@ class MissingWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.moves(), ['13,address:0x1', '13,address:0x2'])
         self.assertEqual(self.hypr.places['13'], 'DP-2')
         self.assertEqual([n for n, _ in self.hypr.actions].count('moveworkspacetomonitor'), 1)
-        self.assertEqual(self.controller.created, {})
+        self.assertEqual(self.controller.elsewhere, set())
         for c in self.hypr.clients:
             self.assertGreaterEqual(c['at'][0], 3440)
 
@@ -115,6 +115,45 @@ class MissingWorkspaceTests(unittest.TestCase):
         self.hypr.add('chat', 1, '1')
         self.apply(profile(monitor='DP-2', workspace='13', slots=[slot('chat')]))
         self.assertEqual(self.hypr.actions, [])
+
+    def test_strip_workspace_moved_away_by_the_user_is_not_taken_back(self):
+        for editor in (False, True):
+            with self.subTest(editor=editor):
+                self.setUp()
+                self.hypr.add('chat', 1, '1')
+                self.apply(profile(monitor='DP-2', workspace='13', slots=[slot('chat')]))
+                if editor:
+                    self.hypr.add('editor', 5, '13')
+                self.hypr.places['13'] = 'DP-1'
+                self.hypr.actions.clear()
+                self.passes()
+                self.assertEqual(self.moves(), ['1,address:0x1'])
+                if editor:
+                    self.assertEqual(self.hypr.places['13'], 'DP-1')
+                    self.hypr.clients.pop()
+                    del self.hypr.places['13']
+                    self.passes()
+                    self.assertEqual(self.moves(), ['1,address:0x1'])
+                # Opening it on the strip's monitor brings the strip back.
+                self.hypr.monitors[1]['activeWorkspace'] = {'id': 13, 'name': '13'}
+                self.hypr.places['13'] = 'DP-2'
+                self.passes()
+                self.assertEqual(self.moves(), ['1,address:0x1', '13,address:0x1'])
+
+    def test_reconnected_monitor_gets_its_strip_again(self):
+        self.controller.elsewhere = {('DP-2', '13')}
+        self.hypr.add('chat', 1, '1')
+        self.controller.config = e.validate({'version': 1, 'enabled': True, 'profiles': [
+            profile(monitor='DP-2', workspace='13', slots=[slot('chat')])]})
+        self.passes()
+        self.assertEqual(self.moves(), [])
+        other = self.hypr.monitors.pop()
+        del self.hypr.places['11']
+        self.passes()
+        self.hypr.monitors.append(other)
+        self.hypr.places['11'] = 'DP-2'
+        self.passes()
+        self.assertEqual(self.moves(), ['13,address:0x1'])
 
     def test_one_monitor_needs_no_workspace_move(self):
         self.hypr.monitors.pop()
