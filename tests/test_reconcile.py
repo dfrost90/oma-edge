@@ -96,7 +96,9 @@ class AsyncReservationTests(unittest.TestCase):
 
     def test_partial_multimonitor_ack_waits_for_rollback(self):
         self.hypr.monitors.append(monitor(name='DP-2', x=3440, reserved=[0, 30, 0, 0]))
-        self.config['profiles'].append(profile(monitor='DP-2', slots=[]))
+        self.config['profiles'].append(profile(
+            monitor='DP-2', slots=[{'id': 'mail', 'class': 'mail', 'weight': 1}]))
+        self.hypr.clients.append(client('mail', 2))
         with patch.object(e.time, 'monotonic', return_value=10):
             self.controller.request({'action': 'save', 'config': self.config})
         self.assertEqual(len(self.hypr.requests), 1)

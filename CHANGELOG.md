@@ -15,6 +15,8 @@
 - The strip updates when a window joins or leaves a group, and when Omarchy's
   workspace blocks change after the monitor events. It also retries by itself
   after a failed Hyprland call.
+- A strip no longer holds empty space: when none of its apps are open, other
+  windows use the full width, and the strip comes back when one of them opens.
 
 ## 0.1.15 — Strips follow workspace block changes
 
