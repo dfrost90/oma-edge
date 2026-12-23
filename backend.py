@@ -340,6 +340,9 @@ class Controller:
         self.last_state = None
         self.last_journal = None
         self.pending_reservation = None
+        # Whether this run has published its reservations. The file may still hold
+        # widths from a previous run that the shell has yet to load and show.
+        self.reservations_published = False
         self.pending_save = None
         self.save_result = None
         self.waiting = False
@@ -578,7 +581,7 @@ class Controller:
 
     def ensure_reservations(self, desired, now):
         pending = self.pending_reservation
-        if desired == self.reservations and (pending is None or pending['desired'] == desired):
+        if self.reservations_published and desired == self.reservations and (pending is None or pending['desired'] == desired):
             self.pending_reservation = None
             return True
         if pending is None or pending['desired'] != desired:
@@ -586,6 +589,7 @@ class Controller:
             self.journal(reservations=desired)  # Recovery record precedes mutation.
             try:
                 self.hypr.reserve(desired)
+                self.reservations_published = True
             except Exception:
                 self.journal()
                 self.settle_at = now + 2

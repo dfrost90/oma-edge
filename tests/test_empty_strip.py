@@ -78,6 +78,16 @@ class EmptyStripTests(unittest.TestCase):
 
 
 class PendingReleaseTests(unittest.TestCase):
+    def test_width_left_by_a_previous_run_is_cleared_before_the_shell_shows_it(self):
+        fixtures.ControllerTests.setUp(self)
+        self.hypr = DelayedHypr()  # The restarted shell shows no strip yet.
+        self.controller = e.Controller(self.hypr)
+        self.controller.set_config(config(profile(slots=[slot()])))
+        self.controller.reconcile()
+        self.assertEqual(self.hypr.requests, [{'DP-1': (0, 0)}])
+        self.controller.reconcile()
+        self.assertEqual(len(self.hypr.requests), 1)
+
     def test_app_reopened_while_space_is_being_released_gets_its_slot_back(self):
         fixtures.ControllerTests.setUp(self)
         self.hypr = DelayedHypr()

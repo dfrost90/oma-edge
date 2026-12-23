@@ -74,9 +74,11 @@ class DaemonTests(unittest.TestCase):
                         # Wait until the daemon has actually published the reservation.
                         deadline = time.monotonic() + 2
                         reservations = root/'omarchy-edge-strip/reservations.json'
-                        while not reservations.exists() and time.monotonic() < deadline:
+                        def requested():
+                            return json.loads(reservations.read_text())['monitors'] if reservations.exists() else None
+                        while requested() != {'DP-1': [0, 688]} and time.monotonic() < deadline:
                             time.sleep(.01)
-                        self.assertTrue(reservations.exists())
+                        self.assertEqual(requested(), {'DP-1': [0, 688]})
                         self.assertFalse(select.select([saving], [], [], 0)[0])
                         with socket.socket(socket.AF_UNIX) as status:
                             status.settimeout(1)
