@@ -1,23 +1,27 @@
-# Edge Strip 0.1.15
+# Edge Strip 0.1.16
 
-Strips now stay on their workspaces when Omarchy gives a monitor another block
-of ten Hyprland workspaces, for example 21-30 becoming 1-10. Profiles were tied
-to the old numbers, so the strip stayed behind and its windows went to a hidden
-workspace. Each profile now keeps its position (1-10) within the monitor's
-current block, both at start and while running, and windows released from a
-strip return to the matching workspace.
+A strip no longer holds empty space. When none of its apps are open, other
+windows use the full width, and the strip comes back when one of them opens.
+This is the default and has no setting.
 
-All workspaces profiles, named workspaces and monitors without a known block
-are unchanged. If two profiles would land on the same workspace, the one
-already there keeps it and the other stays put.
+With several monitors, a strip window no longer jumps back and forth when its
+workspace doesn't exist yet and another monitor is focused: the workspace is
+created on the strip's monitor. If you move a strip's workspace to another
+monitor, the strip leaves it there until you open that workspace on the strip's
+monitor again, save strip settings or reconnect the monitor.
+
+The panel shows the edited monitor's workspaces, a profile that no longer fits
+its monitor doesn't block other changes, and the strip updates on more window
+and workspace changes and retries failed Hyprland calls. See the changelog.
 
 ## Verification
 
-- 99 Python tests, including five workspace-block tests that fail on 0.1.14,
-  plus the panel and Lua bridge tests (`scripts/check.sh`).
+- 118 Python tests, including simulated workspace creation that reproduces the
+  jumping on 0.1.15, plus the panel and Lua bridge tests (`scripts/check.sh`).
+- Live desktop checks on Hyprland 0.57.2: empty strips on a single-monitor
+  laptop, and the jumping fix with a virtual second monitor.
 
-The block change is covered by simulated tests only; it has no recorded live
-desktop check. Physical multi-monitor hotplug remains unverified.
+A physical second monitor and hotplug remain unverified.
 
 ## Updating
 

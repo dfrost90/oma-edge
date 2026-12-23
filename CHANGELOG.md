@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.16 — No empty strips, steadier with several monitors
+
 - With several monitors, a strip window no longer jumps back and forth when its
   workspace doesn't exist yet and another monitor is focused. The workspace is
   created on the strip's monitor. Released windows also get their workspace back
