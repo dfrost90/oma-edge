@@ -6,12 +6,12 @@ const ProfileModel = require('../ProfileModel.js');
 const qml = fs.readFileSync(__dirname + '/../Panel.qml', 'utf8');
 
 const FUNCTIONS = ['selectProfile','currentWorkspace','openCurrent','customizeHere','baseConfig','change','edit',
-  'stepWidth','scrollWidth','appMinimum','widthHint','chooseWorkspace','windowKey','addWindow','slotAction','setWeight','submit','apply','removeProfile',
+  'stepWidth','scrollWidth','appMinimum','widthHint','chooseMonitor','chooseWorkspace','windowKey','addWindow','slotAction','setWeight','submit','apply','removeProfile',
   'setEnabled','undo','reselect','finishRequest','readState'];
 
 function panel(config, snapshot) {
   const context = {config, draft:null, savedDraft:null, profileIndex:-1, dirty:false, message:'',
-                   openPending:false, request:null, undoStack:[], wheelRemainder:0, requests:[], snapshot: snapshot || {}};
+                   openPending:false, request:null, undoStack:[], wheelRemainder:0, workspaceBlocks:{}, requests:[], snapshot: snapshot || {}};
   context.root = context;
   context.ProfileModel = ProfileModel;
   context.clone = ProfileModel.clone;
@@ -297,3 +297,17 @@ assert.equal(c.widthHint(), 'Scroll preview to resize · 15%, apps need 23%');
 c.stepWidth(10);
 assert.equal(c.widthHint(), 'Scroll preview to resize · 25%');
 console.log('Width hint passed');
+
+// Changing monitor keeps the workspace numbers shown, in the other monitor's block.
+c = panel(empty(), {monitors:[monitorOn(3), {name:'DP-2', activeWorkspace:{id:11, name:'11'}}]});
+c.workspaceBlocks = {'DP-1': 0, 'DP-2': 1};
+c.openCurrent();
+c.chooseMonitor('DP-2');
+assert.equal(c.draft.monitor, 'DP-2');
+assert.deepEqual([...c.draft.workspaces], ['13']);
+c.chooseMonitor('DP-1');
+assert.deepEqual([...c.draft.workspaces], ['3']);
+assert.deepEqual(ProfileModel.workspacesOn({'DP-2': 1}, 'DP-2', ['*']), ['*']);
+assert.deepEqual(ProfileModel.workspacesOn({'DP-2': 1}, 'DP-2', ['name:mail', '10', '20']), ['name:mail', '20']);
+assert.deepEqual(ProfileModel.workspacesOn({}, 'DP-2', ['3']), ['3']);
+console.log('Monitor changes keep workspace numbers passed');
