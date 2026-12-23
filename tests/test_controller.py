@@ -35,6 +35,8 @@ class FakeHypr:
 class ControllerTests(unittest.TestCase):
     def test_reservation_failure_retries_without_external_events(self):
         self.hypr.clients = [client('chat', 1)]
+        # Already in its slot, so only the reservation can schedule another pass.
+        self.hypr.clients[0].update(at=[2764, 42], size=[664, 1386])
         self.controller.config = e.validate({'version': 1, 'enabled': True, 'profiles': [profile()]})
         self.hypr.fail_reserve = True
         with patch.object(e.time, 'monotonic', return_value=10):
