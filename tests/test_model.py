@@ -6,6 +6,7 @@ import unittest
 spec = importlib.util.spec_from_file_location('edge', Path(__file__).parents[1]/'backend.py')
 e = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(e)
+e.BLOCKS = Path('/nonexistent/workspaces')  # Never read this machine's real blocks.
 
 def profile(**kw):
     p = {'monitor': 'DP-1', 'workspace': '1', 'enabled': True, 'width': 20, 'side': 'right', 'fullBar': True,

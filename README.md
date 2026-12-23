@@ -146,6 +146,8 @@ something. Use the profile menu to edit another profile.
    ones; clicking a number while All is selected switches to just that workspace.
    Selected workspaces share one profile. A workspace that already has a profile
    on that monitor can't be added until you remove it there.
+   Profiles follow these numbers even if Omarchy gives the monitor another block
+   of Hyprland workspaces.
 2. Choose **L** or **R** for the left or right side (or click that side of the
    preview), then scroll over the preview to set the width: up widens the
    strip, 1% per notch, from 10% to 45% of the monitor. Some apps refuse to get
