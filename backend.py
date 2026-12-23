@@ -340,6 +340,9 @@ class Controller:
         self.last_state = None
         self.last_journal = None
         self.pending_reservation = None
+        # Whether this run has published its reservations. The file may still hold
+        # widths from a previous run that the shell has yet to load and show.
+        self.reservations_published = False
         self.pending_save = None
         self.save_result = None
         self.waiting = False
@@ -559,11 +562,26 @@ class Controller:
                 contexts[id(p)] = (monitor, current)
         profiles = [p for p in self.config['profiles'] if id(p) in contexts]
         profiles.sort(key=lambda p: active.get(p['monitor']) is not p)
+        for name in self.unoccupied_monitors(profiles, active):
+            desired[name] = (0, 0)
         return active, contexts, profiles, desired
+
+    def unoccupied_monitors(self, profiles, active):
+        """Monitors whose active profile has no window to show, so its strip
+        would only hold empty space. Tries the assignment in the order reconcile
+        uses, without keeping its bookkeeping: windows are assigned for real
+        only after the reservation is in place."""
+        bindings, exclusions = dict(self.bindings), dict(self.exclusions)
+        used, claimed = self.held_windows(), set()
+        try:
+            return [p['monitor'] for p in profiles if active[p['monitor']] is p
+                    and not self.match_slots(p, used, claimed)]
+        finally:
+            self.bindings, self.exclusions = bindings, exclusions
 
     def ensure_reservations(self, desired, now):
         pending = self.pending_reservation
-        if desired == self.reservations and (pending is None or pending['desired'] == desired):
+        if self.reservations_published and desired == self.reservations and (pending is None or pending['desired'] == desired):
             self.pending_reservation = None
             return True
         if pending is None or pending['desired'] != desired:
@@ -571,6 +589,7 @@ class Controller:
             self.journal(reservations=desired)  # Recovery record precedes mutation.
             try:
                 self.hypr.reserve(desired)
+                self.reservations_published = True
             except Exception:
                 self.journal()
                 self.settle_at = now + 2
@@ -590,14 +609,24 @@ class Controller:
         self.settle_at = now + .05
         return False
 
+    def note_closed_windows(self):
+        """Unbind closed windows and remember which windows of their app were open.
+        Runs before the strip's space is released: a window that opens while that
+        is pending is a reopened app, not one that was already there."""
+        for p in self.config['profiles']:
+            for slot in p['slots']:
+                if all(bound in self.by_address for bound in self.sibling_bindings(slot['id'])):
+                    continue
+                existing = {c['address'] for c in self.clients if c['class'] == slot['class']}
+                for sibling in self.siblings.get(slot['id'], (slot['id'],)):
+                    self.exclusions[sibling] = set(existing)
+                    if self.bindings.get(sibling) not in self.by_address:
+                        self.bindings.pop(sibling, None)
+
     def match_slots(self, profile, used, claimed):
         matched = []
         for slot in profile['slots']:
             siblings = self.siblings.get(slot['id'], (slot['id'],))
-            if any(bound not in self.by_address for bound in self.sibling_bindings(slot['id'])):
-                existing = {c['address'] for c in self.clients if c['class'] == slot['class']}
-                for sibling in siblings:
-                    self.exclusions[sibling] = set(existing)
             # A window shared by several profiles goes to the first one (the
             # active profile). The others must not take a different window of
             # the same app in its place.
@@ -710,6 +739,7 @@ class Controller:
             if self.settle_at is not None and now >= self.settle_at:
                 self.settle_at = None
             self.update_constraints(now)
+            self.note_closed_windows()
             active, contexts, profiles, desired = self.plan_profiles()
             if not self.ensure_reservations(desired, now):
                 self.waiting = True

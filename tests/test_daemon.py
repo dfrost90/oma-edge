@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 
+from test_controller import client
 from test_model import e, monitor, profile
 
 
@@ -23,7 +24,8 @@ class FakeHypr(backend.Hypr):
     def read(self, name):
         monitors = json.loads(Path(os.environ['FAKE_MONITORS']).read_text())
         if name == 'monitors': return monitors
-        if name == 'clients' or name == 'workspaces': return []
+        if name == 'clients': return json.loads(os.environ['FAKE_CLIENTS'])
+        if name == 'workspaces': return []
         if name == 'layers':
             return {m['name']: {'levels': {'3': [
                 {'namespace': 'omarchy-edge-reserve-left', 'w': m['reserved'][0]},
@@ -31,7 +33,7 @@ class FakeHypr(backend.Hypr):
             ]}} for m in monitors}
         raise AssertionError(name)
     def dispatch(self, *args):
-        raise AssertionError('No windows in this fixture')
+        pass  # The window never moves; this fixture is about reservations.
 
 backend.Hypr = FakeHypr
 backend.daemon()
@@ -50,7 +52,8 @@ class DaemonTests(unittest.TestCase):
             env = dict(os.environ, XDG_RUNTIME_DIR=directory,
                        XDG_CONFIG_HOME=str(root/'config'), XDG_STATE_HOME=str(root/'state'),
                        HYPRLAND_INSTANCE_SIGNATURE='test-session',
-                       FAKE_MONITORS=str(monitors_path))
+                       FAKE_MONITORS=str(monitors_path),
+                       FAKE_CLIENTS=json.dumps([client('chat', 1)]))
             with socket.socket(socket.AF_UNIX) as events:
                 events.bind(str(event_path))
                 events.listen(1)
@@ -62,7 +65,8 @@ class DaemonTests(unittest.TestCase):
                     event_conn, _ = events.accept()
                     self.addCleanup(event_conn.close)
                     control_path = root/'omarchy-edge-strip/control.sock'
-                    config = {'version': 1, 'enabled': True, 'profiles': [profile(slots=[])]}
+                    config = {'version': 1, 'enabled': True, 'profiles': [
+                        profile(slots=[{'id': 'chat', 'class': 'chat', 'weight': 1}])]}
                     with socket.socket(socket.AF_UNIX) as saving:
                         saving.settimeout(5)
                         saving.connect(str(control_path))
@@ -70,9 +74,11 @@ class DaemonTests(unittest.TestCase):
                         # Wait until the daemon has actually published the reservation.
                         deadline = time.monotonic() + 2
                         reservations = root/'omarchy-edge-strip/reservations.json'
-                        while not reservations.exists() and time.monotonic() < deadline:
+                        def requested():
+                            return json.loads(reservations.read_text())['monitors'] if reservations.exists() else None
+                        while requested() != {'DP-1': [0, 688]} and time.monotonic() < deadline:
                             time.sleep(.01)
-                        self.assertTrue(reservations.exists())
+                        self.assertEqual(requested(), {'DP-1': [0, 688]})
                         self.assertFalse(select.select([saving], [], [], 0)[0])
                         with socket.socket(socket.AF_UNIX) as status:
                             status.settimeout(1)

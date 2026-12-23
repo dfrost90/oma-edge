@@ -67,8 +67,13 @@ try:
     profile.update(monitor=name, workspace=original_ws, enabled=True, width=20, side='right')
     cfg['profiles'] = [p for p in cfg['profiles'] if p['monitor'] != name] + [profile]
     cfg['enabled'] = True
-    width = round(e.logical_size(monitor)[0] * .2)
     save(cfg)
+    # A strip only takes space while one of its apps is open.
+    bindings = e.request({'action': 'status'})['bindings']
+    occupied = any(slot['id'] in bindings for slot in profile['slots'])
+    if not occupied:
+        print('No strip app is open: checking that no space is held', flush=True)
+    width = round(e.logical_size(monitor)[0] * .2) if occupied else 0
     check('Right strip / full bar', right=width)
     switch_without_bar_resize(probe_ws)
     check('Unconfigured workspace releases strip')
