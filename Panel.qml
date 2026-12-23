@@ -48,9 +48,12 @@ Ui.Panel {
         onLoaded: root.workspaceBlocks = ProfileModel.parseBlocks(text())
         onLoadFailed: root.workspaceBlocks = ({})
     }
+    // The monitor being edited, which may not be the focused or even a connected one.
+    readonly property var draftMonitor: !draft ? focusedMonitor
+        : monitors.filter(function(m) { return m.name === draft.monitor })[0] || {name: draft.monitor}
     readonly property var workspaceOptions: ProfileModel.workspaceChoices(
-        ProfileModel.monitorBlock(workspaceBlocks, focusedMonitor), snapshot.workspaces || [],
-        [hereWorkspace].concat(draft ? draft.workspaces : []))
+        ProfileModel.monitorBlock(workspaceBlocks, draftMonitor), snapshot.workspaces || [],
+        (draftMonitor && draftMonitor.activeWorkspace ? [currentWorkspace(draftMonitor)] : []).concat(draft ? draft.workspaces : []))
     readonly property bool draftIsAll: draft !== null && draft.workspaces.indexOf("*") >= 0
     readonly property bool hasAllProfile: draft !== null && profiles.some(function(p) {
         return p.monitor === draft.monitor && p.workspaces.indexOf("*") >= 0
@@ -148,6 +151,14 @@ Ui.Panel {
         if (width <= 10) return text + " (smallest)"
         if (width >= 45) return text + " (largest)"
         return text
+    }
+    // Each monitor has its own workspaces: keep the numbers shown, not the IDs.
+    function chooseMonitor(name) {
+        if (!draft) return
+        var next = clone(draft)
+        next.monitor = name
+        next.workspaces = ProfileModel.workspacesOn(workspaceBlocks, name, draft.workspaces)
+        change(next)
     }
     function chooseWorkspace(value) {
         if (!draft) return
@@ -464,7 +475,7 @@ Ui.Panel {
                                         tooltipText: modelData.description || modelData.name
                                         horizontalPadding: Style.space(9)
                                         selected: root.draft !== null && root.draft.monitor === modelData.name
-                                        onClicked: if (!selected) root.edit("monitor", modelData.name)
+                                        onClicked: if (!selected) root.chooseMonitor(modelData.name)
                                     }
                                 }
                             }

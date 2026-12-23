@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- With several monitors, a strip window no longer jumps back and forth when its
+  workspace doesn't exist yet and another monitor is focused. The workspace is
+  created on the strip's monitor. Released windows also get their workspace back
+  on the monitor it was on.
+- If you move a strip's workspace to another monitor, the strip leaves it there
+  until you open that workspace on the strip's monitor again.
+- Panel: when you edit a strip on another monitor, the workspace row shows that
+  monitor's workspaces, and changing monitor keeps the selected numbers.
+- A profile that no longer fits its monitor doesn't block changes to other
+  profiles.
+- The strip updates when a window joins or leaves a group, and when Omarchy's
+  workspace blocks change after the monitor events. It also retries by itself
+  after a failed Hyprland call.
 - A strip no longer holds empty space: when none of its apps are open, other
   windows use the full width, and the strip comes back when one of them opens.
 

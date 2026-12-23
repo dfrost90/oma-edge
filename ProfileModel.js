@@ -133,6 +133,15 @@ function monitorBlock(blocks, monitor) {
     return id > 0 ? blockOf(id) : 0
 }
 
+// The same positions (1-10) in the block of another monitor, when Omarchy lists it.
+function workspacesOn(blocks, name, workspaces) {
+    var block = blocks[name]
+    if (block === undefined || isNaN(block)) return workspaces.slice()
+    return workspaces.map(function(v) {
+        return /^\d+$/.test(v) ? String(block * BLOCK_SLOTS + (Number(v) - 1) % BLOCK_SLOTS + 1) : v
+    }).filter(function(v, i, arr) { return arr.indexOf(v) === i })
+}
+
 function workspaceLabel(value) {
     if (value === "*") return "All"
     if (value.indexOf("name:") === 0) return value.slice(5)
@@ -181,5 +190,5 @@ function pushUndo(stack, entry, limit) {
 if (typeof module !== "undefined") module.exports = {
     clone, newId, profileKey, groupedProfiles, saveProfile, profileFor, blankProfile,
     overrideOf, toggleWorkspace, slotLabel, availableWindows, pushUndo,
-    blockOf, parseBlocks, monitorBlock, workspaceLabel, workspaceChoices
+    blockOf, parseBlocks, monitorBlock, workspacesOn, workspaceLabel, workspaceChoices
 }

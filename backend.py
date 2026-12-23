@@ -302,6 +302,10 @@ class Hypr:
         elif name == 'movetoworkspacesilent':
             ws, window = value.rsplit(',', 1)
             method, fields = 'move', 'workspace='+lua_string(ws)+', follow=false, window='+lua_string(window)
+        elif name == 'moveworkspacetomonitor':
+            ws, monitor = value.rsplit(',', 1)
+            self.run('eval', 'hl.dispatch(hl.dsp.workspace.move({workspace='+lua_string(ws)+', monitor='+lua_string(monitor)+'}))')
+            return
         elif name in ('resizewindowpixel', 'movewindowpixel'):
             coords, window = value.rsplit(',', 1)
             _, x, y = coords.split()
@@ -328,6 +332,9 @@ class Controller:
         # Slot ID -> every slot ID that stands for the same window (see slot_siblings).
         self.siblings = {}
         self.blocks = {}
+        # (monitor, workspace) of strips whose workspace was last seen on another
+        # monitor (see workspace_ready).
+        self.elsewhere = set()
         self.monitor_errors = {}
         self.minimum_heights = {}
         self.minimum_widths = {}
@@ -352,6 +359,7 @@ class Controller:
         self.monitors = []
         self.clients = []
         self.workspaces = []
+        self.by_workspace = {}
         self.journal_path = RUNTIME/'journal.json'
         if self.journal_path.exists():
             try:
@@ -410,6 +418,7 @@ class Controller:
         ids = {s['id'] for p in config['profiles'] for s in p['slots']}
         self.exclusions = {k: v for k, v in self.exclusions.items() if k in ids}
         self.siblings = slot_siblings(config)
+        self.elsewhere.clear()  # Changed settings apply right away.
         self.config = config
 
     def journal(self, reservations=None):
@@ -464,6 +473,31 @@ class Controller:
         """Windows bound to this slot or to a slot that stands for the same window."""
         return {self.bindings[s] for s in self.siblings.get(slot_id, (slot_id,)) if s in self.bindings}
 
+    def move_to_workspace(self, target, workspace, monitor):
+        """Move a window, keeping a workspace that doesn't exist yet on its monitor.
+        Hyprland doesn't necessarily create it there when another one is focused."""
+        self.dispatch('movetoworkspacesilent', workspace+','+target)
+        if workspace.startswith('special:') or workspace in self.by_workspace:
+            return
+        if len(self.monitors) > 1 and any(m['name'] == monitor for m in self.monitors):
+            self.dispatch('moveworkspacetomonitor', workspace+','+monitor)
+            self.by_workspace[workspace] = {'monitor': monitor}
+
+    def workspace_ready(self, name, workspace):
+        """Whether a monitor's strip may place windows on this workspace."""
+        key, existing = (name, workspace), self.by_workspace.get(workspace)
+        if existing is None:
+            # A workspace on another monitor disappears once the strip's window
+            # leaves it. Creating it here again would undo the user's move, or
+            # loop if Hyprland keeps putting it there. Wait until it is opened here.
+            return key not in self.elsewhere
+        if existing.get('monitor') == name:
+            self.elsewhere.discard(key)
+            return True
+        # Do not pull a workspace back from another display.
+        self.elsewhere.add(key)
+        return False
+
     def restore(self, address, c):
         original = self.managed.get(address)
         if not original:
@@ -474,7 +508,7 @@ class Controller:
                 self.dispatch('pin', target)
             if STRIP_TAG in c.get('tags', ()):
                 self.dispatch('tagwindow', '-'+STRIP_TAG+','+target)
-            self.dispatch('movetoworkspacesilent', original['workspace']+','+target)
+            self.move_to_workspace(target, original['workspace'], original.get('monitor'))
             if original['floating']:
                 self.dispatch('setfloating', target)
                 self.dispatch('resizewindowpixel', f"exact {original['size'][0]} {original['size'][1]},{target}")
@@ -509,7 +543,8 @@ class Controller:
             block = (int(workspace) - 1) // BLOCK_SLOTS if workspace.isdigit() else None
             if block in moved:
                 original['workspace'] = in_block(workspace, moved[block])
-        self.blocks = blocks
+        # An empty read can be a file being rewritten: keep what was known.
+        self.blocks = blocks or self.blocks
         self.config = follow_blocks(self.config, blocks)
 
     def index_snapshot(self):
@@ -538,6 +573,8 @@ class Controller:
 
     def plan_profiles(self):
         active = {m['name']: active_profile(self.config, m) for m in self.monitors}
+        # A reconnected monitor starts over.
+        self.elsewhere = {key for key in self.elsewhere if key[0] in active}
         contexts, desired = {}, {}
         for monitor in self.monitors:
             name = monitor['name']
@@ -555,9 +592,7 @@ class Controller:
             for p in self.config['profiles']:
                 if not (self.config['enabled'] and p['enabled'] and p['monitor'] == name):
                     continue
-                workspace = self.by_workspace.get(p['workspace'])
-                # Do not pull a workspace back from another display.
-                if workspace and workspace.get('monitor') != name:
+                if not self.workspace_ready(name, p['workspace']):
                     continue
                 contexts[id(p)] = (monitor, current)
         profiles = [p for p in self.config['profiles'] if id(p) in contexts]
@@ -669,7 +704,9 @@ class Controller:
         if self.managed.get(address, {}).get('identity') != identity:
             self.managed[address] = {'identity': identity, 'at': client['at'], 'size': client['size'],
                                      'floating': client['floating'], 'pinned': client['pinned'],
-                                     'workspace': workspace_key(client['workspace'])}
+                                     'workspace': workspace_key(client['workspace']),
+                                     'monitor': next((m['name'] for m in self.monitors
+                                                      if m.get('id') == client.get('monitor')), None)}
             self.journal()
         target_ws = profile['workspace']
         if target_ws == '*':
@@ -681,7 +718,7 @@ class Controller:
             self.dispatch('pin', target)
             client['pinned'] = False
         if moving:
-            self.dispatch('movetoworkspacesilent', target_ws+','+target)
+            self.move_to_workspace(target, target_ws, monitor['name'])
         if not client['floating']:
             self.dispatch('setfloating', target)
         if STRIP_TAG not in client.get('tags', ()):
@@ -772,6 +809,9 @@ class Controller:
                     self.refresh()
         except Exception as exc:
             self.error = str(exc)
+            if self.settle_at is None:
+                # No event may follow a failed read or window action.
+                self.settle_at = time.monotonic() + 2
         if not self.waiting:
             self.finish_save()
         self.publish()
@@ -913,10 +953,11 @@ class Controller:
             return {'ok': False, 'error': 'Another configuration is still being applied'}
         config = validate(config)
         self.refresh()
-        # Reject impossible geometry before writing or moving anything.
+        # Reject impossible geometry before writing or moving anything. A saved
+        # profile that no longer fits its monitor must not block other changes.
         for p in config['profiles']:
             m = next((m for m in self.monitors if m['name'] == p['monitor']), None)
-            if config['enabled'] and p['enabled'] and m:
+            if config['enabled'] and p['enabled'] and m and p not in self.config['profiles']:
                 geometry(m, p, self.reservations.get(m['name'], (0, 0)), gaps=self.gaps)
         previous = copy.deepcopy(self.config)
         previous_bindings = dict(self.bindings)
@@ -933,6 +974,8 @@ class Controller:
 EVENTS = {'workspace', 'workspacev2', 'focusedmon', 'openwindow', 'closewindow',
           'movewindow', 'movewindowv2', 'monitoradded', 'monitoraddedv2', 'monitorremoved',
           'monitorremovedv2', 'moveworkspace', 'moveworkspacev2', 'renameworkspace',
+          'createworkspace', 'createworkspacev2', 'destroyworkspace', 'destroyworkspacev2',
+          'togglegroup', 'moveintogroup', 'moveoutofgroup',
           'configreloaded', 'changefloatingmode', 'pin', 'fullscreen'}
 TITLE_EVENTS = {'windowtitle', 'windowtitlev2'}
 
@@ -941,6 +984,12 @@ def relevant_events(lines, titles=False):
     wanted = EVENTS | TITLE_EVENTS if titles else EVENTS
     return b'custom>>edge-strip-layout' in lines or any(
         line.decode(errors='replace').split('>>', 1)[0] in wanted for line in lines)
+
+def modified(path):
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
 
 def reply(conn, response):
     with conn:
@@ -985,6 +1034,7 @@ def daemon():
     deferred = None
     event_buffer = b''
     last_signature = None
+    last_blocks = modified(BLOCKS)
     last_poll = 0
     try:
         try:
@@ -1005,7 +1055,12 @@ def daemon():
                     events = None
             if now-last_poll > 1 and controller.pending_save is None:
                 last_poll = now
-                signature = CONFIG.stat().st_mtime_ns if CONFIG.exists() else None
+                # Omarchy may write new blocks after the monitor events.
+                blocks = modified(BLOCKS)
+                if blocks != last_blocks:
+                    last_blocks = blocks
+                    pending = now
+                signature = modified(CONFIG)
                 if signature != last_signature:
                     last_signature = signature
                     try:
