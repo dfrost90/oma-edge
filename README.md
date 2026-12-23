@@ -196,9 +196,12 @@ their original workspace. A single live window shared by several profiles is
 claimed by the active profile first; the other profiles don't take another
 window of that app in its place.
 
-The strip remains reserved when assigned apps are closed, but its height is
-redistributed among present apps according to their height shares. Reopening a
-matching app restores its position in the order and recalculates every tile.
+The strip only takes space while at least one of its apps is open. When the last
+one closes, or before you add any, other windows use the full width; the strip
+comes back when one of its apps opens. This is checked for each monitor and the
+workspace it shows. While some of the apps are open, the strip's height is
+shared among them according to their height shares. Reopening a matching app
+restores its position in the order and recalculates every tile.
 After an assigned window closes, its slot only reclaims a window of that app
 that opens later; windows that were already open elsewhere are left alone. Identification uses exact window class, preferring
 the selected window within the current session. Terminal slots never fall back

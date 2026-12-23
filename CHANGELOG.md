@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A strip no longer holds empty space: when none of its apps are open, other
+  windows use the full width, and the strip comes back when one of them opens.
+
 ## 0.1.15 — Strips follow workspace block changes
 
 - Strips stay on their workspaces when Omarchy gives a monitor another block of

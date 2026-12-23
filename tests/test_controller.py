@@ -34,7 +34,8 @@ class FakeHypr:
 
 class ControllerTests(unittest.TestCase):
     def test_reservation_failure_retries_without_external_events(self):
-        self.controller.config = {'version': 1, 'enabled': True, 'profiles': [profile()]}
+        self.hypr.clients = [client('chat', 1)]
+        self.controller.config = e.validate({'version': 1, 'enabled': True, 'profiles': [profile()]})
         self.hypr.fail_reserve = True
         with patch.object(e.time, 'monotonic', return_value=10):
             self.controller.reconcile()
@@ -57,6 +58,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = e.Controller(self.hypr)
 
     def test_failed_reservation_retries_without_corrupting_baseline(self):
+        self.hypr.clients = [client('chat', 1)]
         self.controller.config = e.validate({'version':1,'enabled':True,'profiles':[profile()]})
         self.hypr.fail_reserve = True
         self.controller.reconcile()
@@ -67,6 +69,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.controller.error,'')
 
     def test_failed_save_rolls_back_disk_and_runtime(self):
+        self.hypr.clients = [client('chat', 1)]
         e.atomic_json(e.CONFIG,self.controller.config)
         before=copy.deepcopy(self.controller.config)
         self.hypr.fail_reserve=True
@@ -358,7 +361,7 @@ class MinimumWidthTests(unittest.TestCase):
             self.controller.reconcile()
         self.hypr.clients = []
         self.controller.reconcile()
-        self.assertEqual(self.hypr.monitors[0]['reserved'], [0,30,307,0])
+        self.assertEqual(self.hypr.monitors[0]['reserved'], [0,30,0,0])
         self.assertEqual(self.controller.minimum_widths, {})
         self.hypr.clients = [dict(client('chat',1), pid=99)]
         self.controller.reconcile()
