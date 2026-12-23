@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.15 — Strips follow workspace block changes
+
 - Strips stay on their workspaces when Omarchy gives a monitor another block of
   ten (for example 21-30 becoming 1-10). Profiles were tied to the old numbers,
   so their windows went to a hidden workspace. Existing profiles follow along

@@ -307,7 +307,7 @@ License: MIT.
 
 ## Release status
 
-This checkout is version 0.1.14, a preview with bar-independent reservations. See [CHANGELOG.md](CHANGELOG.md)
+This checkout is version 0.1.15, a preview with bar-independent reservations. See [CHANGELOG.md](CHANGELOG.md)
 and [release/RELEASE.md](release/RELEASE.md) for verification and publication steps.
 The plugin ID is `io.github.dfrost90.edge-strip`; it is permanent and matches
 the display name, Edge Strip (previously Oma Edge). Node.js and Lua are development
