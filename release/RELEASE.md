@@ -1,28 +1,23 @@
-# Edge Strip 0.1.14
+# Edge Strip 0.1.15
 
-The plugin is now called **Edge Strip** in the bar, panel, messages and docs,
-matching its permanent ID `io.github.dfrost90.edge-strip`. Installed copies keep
-their ID, settings file and Hyprland bridge.
+Strips now stay on their workspaces when Omarchy gives a monitor another block
+of ten Hyprland workspaces, for example 21-30 becoming 1-10. Profiles were tied
+to the old numbers, so the strip stayed behind and its windows went to a hidden
+workspace. Each profile now keeps its position (1-10) within the monitor's
+current block, both at start and while running, and windows released from a
+strip return to the matching workspace.
 
-A profile shared by several workspaces, or an All workspaces profile with a
-customized workspace, no longer takes a second window of the same app from
-another workspace for the workspaces that aren't showing. Its one window moves
-to the workspace in view instead of two windows swapping.
-
-The preview card and demo are now a short animation rendered from
-`docs/promo/animation.html` by `scripts/render-promo.js` (about 3.7 MB instead
-of 14 MB). App rows in the panel show just the app name.
+All workspaces profiles, named workspaces and monitors without a known block
+are unchanged. If two profiles would land on the same workspace, the one
+already there keeps it and the other stays put.
 
 ## Verification
 
-- 94 Python tests, including six shared-window tests that fail on 0.1.13, plus
-  the panel tests (`scripts/check.sh`).
-- Live desktop check on Omarchy with Hyprland 0.57.2: a profile shared by two
-  workspaces with a second window of the same app on a third. On 0.1.13 that
-  window was pulled in and swapped on every switch; on this version it stayed
-  put.
+- 99 Python tests, including five workspace-block tests that fail on 0.1.14,
+  plus the panel and Lua bridge tests (`scripts/check.sh`).
 
-Physical multi-monitor hotplug remains unverified.
+The block change is covered by simulated tests only; it has no recorded live
+desktop check. Physical multi-monitor hotplug remains unverified.
 
 ## Updating
 
